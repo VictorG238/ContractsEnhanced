@@ -1,0 +1,294 @@
+#include <cstdarg>
+#include <cstdio>
+#include <cwchar>
+#include <intrin.h>
+#include <share.h>
+#include <vector>
+
+#include "../common/d3d8_min.h"
+#include "../fixes/fix.h"
+#include "../version.h"
+
+extern "C" void* WINAPI Direct3DCreate8(UINT sdkVersion);
+
+namespace {
+
+INIT_ONCE g_init = INIT_ONCE_STATIC_INIT;
+SRWLOCK g_hookLock = SRWLOCK_INIT;
+SRWLOCK g_logLock = SRWLOCK_INIT;
+d3d8::Create g_create = nullptr;
+int g_logLevel = 0;
+wchar_t g_iniPath[MAX_PATH]{};
+wchar_t g_logPath[MAX_PATH]{};
+std::vector<const contracts::Fix*> g_activeFixes;
+bool g_hookPresent = false;
+int64_t g_frequency = 0;
+
+void Log(const char* format, ...) {
+    if (!g_logLevel) return;
+    AcquireSRWLockExclusive(&g_logLock);
+    if (FILE* file = _wfsopen(g_logPath, L"a", _SH_DENYNO)) {
+        fprintf(file, "[%llu] ", GetTickCount64());
+        va_list args;
+        va_start(args, format);
+        vfprintf(file, format, args);
+        va_end(args);
+        fputc('\n', file);
+        fclose(file);
+    }
+    ReleaseSRWLockExclusive(&g_logLock);
+}
+
+const contracts::FixContext g_context{g_iniPath, Log};
+
+bool SiblingPath(HMODULE module, const wchar_t* name, wchar_t (&path)[MAX_PATH]) {
+    const DWORD size = GetModuleFileNameW(module, path, MAX_PATH);
+    if (!size || size >= MAX_PATH) return false;
+    wchar_t* slash = wcsrchr(path, L'\\');
+    return slash && wcscpy_s(slash + 1, MAX_PATH - (slash + 1 - path), name) == 0;
+}
+
+BOOL CALLBACK Initialize(PINIT_ONCE, PVOID, PVOID*) {
+    wchar_t system[MAX_PATH]{};
+    const UINT size = GetSystemDirectoryW(system, MAX_PATH);
+    if (!size || size >= MAX_PATH || wcscat_s(system, L"\\d3d8.dll")) return TRUE;
+
+    HMODULE real = LoadLibraryExW(system, nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if (!real) return TRUE;
+    const auto create = reinterpret_cast<d3d8::Create>(GetProcAddress(real, "Direct3DCreate8"));
+    if (!create || create == Direct3DCreate8) return TRUE;
+    g_create = create;
+
+    // COM tables can outlive a DLL reference held by the caller. Keep the hook code resident.
+    HMODULE self = nullptr;
+    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
+                            reinterpret_cast<LPCWSTR>(&Initialize), &self) || self == real ||
+        !SiblingPath(self, L"contracts-enhanced.ini", g_iniPath) ||
+        !SiblingPath(self, L"contracts-enhanced.log", g_logPath)) return TRUE;
+
+    g_logLevel = g_context.ReadDigit(L"log", L"Level", 2, 1);
+    LARGE_INTEGER frequency{};
+    if (g_logLevel == 2 && QueryPerformanceFrequency(&frequency)) g_frequency = frequency.QuadPart;
+
+    Log("Contracts Enhanced " CONTRACTS_ENHANCED_VERSION " (D3D8)");
+    g_activeFixes.reserve(contracts::kFixCount);
+    for (size_t i = 0; i < contracts::kFixCount; ++i) {
+        const auto* fix = contracts::kFixes[i];
+        const bool enabled = g_context.Enabled(fix->id) ||
+                             (wcscmp(fix->id, L"framelimit") == 0 && g_context.Enabled(L"settings"));
+        const bool active = enabled && (!fix->initialize || fix->initialize(g_context));
+        if (active) {
+            g_activeFixes.push_back(fix);
+            g_hookPresent |= fix->onPresent != nullptr || fix->onBeforePresent != nullptr;
+        }
+        Log("fix %ls: %s", fix->id, active ? "configured" : "inactive");
+    }
+    return TRUE;
+}
+
+// Patch only implementations whose original method matches the one already published for this hook.
+// COM calls use the published method without taking the installation lock.
+template <typename Method>
+struct Hook {
+    Method original = nullptr;
+
+    void Install(void* object, int index, Method replacement, const char* name) {
+        auto* slot = *static_cast<void***>(object) + index;
+        auto* target = reinterpret_cast<void*>(replacement);
+        AcquireSRWLockExclusive(&g_hookLock);
+        auto* current = *slot;
+        if (current != target) {
+            DWORD previous = 0;
+            if (!current || (original && current != reinterpret_cast<void*>(original))) {
+                Log("%s: different method implementation, hook skipped", name);
+            } else if (VirtualProtect(slot, sizeof *slot, PAGE_EXECUTE_READWRITE, &previous)) {
+                if (!original) original = reinterpret_cast<Method>(current);
+                if (InterlockedCompareExchangePointer(slot, target, current) != current)
+                    Log("%s: method changed during installation", name);
+                DWORD ignored = 0;
+                if (!VirtualProtect(slot, sizeof *slot, previous, &ignored))
+                    Log("%s: could not restore table page protection", name);
+            } else {
+                Log("%s: could not make table page writable", name);
+            }
+        }
+        ReleaseSRWLockExclusive(&g_hookLock);
+    }
+};
+
+Hook<d3d8::CreateDevice> g_createDevice;
+Hook<d3d8::Reset> g_reset;
+Hook<d3d8::Present> g_present;
+Hook<d3d8::SetTransform> g_setTransform;
+Hook<d3d8::SetViewport> g_setViewport;
+
+struct RenderThread {
+    void* device = nullptr;
+    HWND window = nullptr;
+    DWORD backBufferWidth = 0, backBufferHeight = 0;
+    d3d8::Viewport viewport{};
+    int64_t sampledAt = 0;
+    unsigned frames = 0;
+    struct Projection {
+        void* caller;
+        DWORD width, height;
+        float x, y;
+    } fullProjections[24]{}, offscreenProjections[8]{};
+    unsigned fullCount = 0, offscreenCount = 0;
+};
+
+thread_local RenderThread g_render;
+
+void DescribeCaller(void* address, char (&description)[64]) {
+    HMODULE owner = nullptr;
+    if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           reinterpret_cast<LPCWSTR>(address), &owner) && owner == GetModuleHandleW(nullptr)) {
+        const auto rva = reinterpret_cast<uintptr_t>(address) - reinterpret_cast<uintptr_t>(owner);
+        sprintf_s(description, "exe+0x%zx", static_cast<size_t>(rva));
+    } else {
+        sprintf_s(description, "%p", address);
+    }
+}
+
+void SetDevice(void* device, const d3d8::PresentParameters& parameters, HWND window) {
+    g_render.device = device;
+    g_render.window = parameters.hDeviceWindow ? parameters.hDeviceWindow : window;
+    g_render.backBufferWidth = parameters.BackBufferWidth;
+    g_render.backBufferHeight = parameters.BackBufferHeight;
+    g_render.viewport = {0, 0, g_render.backBufferWidth, g_render.backBufferHeight, 0.0f, 1.0f};
+    g_render.sampledAt = 0;
+    g_render.frames = 0;
+    g_render.fullCount = g_render.offscreenCount = 0;
+}
+
+void LogDevice(const char* method, const d3d8::PresentParameters& parameters, HRESULT result, void* caller) {
+    char location[64]{};
+    DescribeCaller(caller, location);
+    Log("%s: %ux%u windowed=%d refresh=%u interval=0x%x caller=%s result=0x%08lx", method,
+        parameters.BackBufferWidth, parameters.BackBufferHeight, parameters.Windowed,
+        parameters.FullScreen_RefreshRateInHz, parameters.FullScreen_PresentationInterval, location, result);
+}
+
+void SamplePresent() {
+    if (!g_frequency) return;
+    LARGE_INTEGER time{};
+    if (!QueryPerformanceCounter(&time)) return;
+    if (g_render.sampledAt == 0) {
+        g_render.sampledAt = time.QuadPart;
+        return;
+    }
+    ++g_render.frames;
+    const int64_t elapsed = time.QuadPart - g_render.sampledAt;
+    if (elapsed < 2 * g_frequency) return;
+    const double seconds = static_cast<double>(elapsed) / static_cast<double>(g_frequency);
+    Log("Present: %.2f FPS (%u frames in %.3f s)", g_render.frames / seconds, g_render.frames, seconds);
+    g_render.sampledAt = time.QuadPart;
+    g_render.frames = 0;
+}
+
+HRESULT WINAPI Present(void* self, const RECT* source, const RECT* destination, HWND overrideWindow,
+                       const RGNDATA* dirty) {
+    const HWND window = overrideWindow ? overrideWindow : (g_render.device == self ? g_render.window : nullptr);
+    if (g_render.device == self) {
+        for (const auto* fix : g_activeFixes) {
+            if (fix->onBeforePresent)
+                fix->onBeforePresent(g_context, self, window, g_render.backBufferWidth, g_render.backBufferHeight);
+        }
+    }
+    const HRESULT result = g_present.original(self, source, destination, overrideWindow, dirty);
+    if (SUCCEEDED(result)) {
+        for (const auto* fix : g_activeFixes) {
+            if (fix->onPresent) fix->onPresent(g_context, self, window);
+        }
+        SamplePresent();
+    }
+    return result;
+}
+
+HRESULT WINAPI Reset(void* self, d3d8::PresentParameters* parameters) {
+    for (const auto* fix : g_activeFixes) {
+        if (fix->onBeforeReset) fix->onBeforeReset(self);
+    }
+    const HRESULT result = g_reset.original(self, parameters);
+    if (parameters) {
+        if (g_logLevel) LogDevice("Reset", *parameters, result, _ReturnAddress());
+        if (SUCCEEDED(result)) SetDevice(self, *parameters, g_render.device == self ? g_render.window : nullptr);
+    }
+    return result;
+}
+
+HRESULT WINAPI SetViewport(void* self, const d3d8::Viewport* viewport) {
+    const HRESULT result = g_setViewport.original(self, viewport);
+    if (SUCCEEDED(result) && viewport) g_render.viewport = *viewport;
+    return result;
+}
+
+HRESULT WINAPI SetTransform(void* self, DWORD state, const d3d8::Matrix* matrix) {
+    const HRESULT result = g_setTransform.original(self, state, matrix);
+    if (SUCCEEDED(result) && state == d3d8::kProjection && matrix) {
+        auto* caller = _ReturnAddress();
+        const auto& viewport = g_render.viewport;
+        const bool full = viewport.Width == g_render.backBufferWidth && viewport.Height == g_render.backBufferHeight;
+        auto* samples = full ? g_render.fullProjections : g_render.offscreenProjections;
+        auto& count = full ? g_render.fullCount : g_render.offscreenCount;
+        const auto limit = full ? ARRAYSIZE(g_render.fullProjections) : ARRAYSIZE(g_render.offscreenProjections);
+        if (count >= limit) return result;
+        const float x = matrix->m[0][0], y = matrix->m[1][1];
+        for (unsigned i = 0; i < count; ++i) {
+            const auto& previous = samples[i];
+            if (previous.caller == caller && previous.width == viewport.Width && previous.height == viewport.Height &&
+                previous.x == x && previous.y == y) return result;
+        }
+        samples[count++] = {caller, viewport.Width, viewport.Height, x, y};
+        char location[64]{};
+        DescribeCaller(caller, location);
+        Log("Projection: viewport=%lux%lu m11=%.6f m22=%.6f m33=%.6f m43=%.6f caller=%s", viewport.Width,
+            viewport.Height, x, y, matrix->m[2][2], matrix->m[3][2], location);
+    }
+    return result;
+}
+
+HRESULT WINAPI CreateDevice(void* self, UINT adapter, DWORD type, HWND focus, DWORD flags,
+                             d3d8::PresentParameters* parameters, void** output) {
+    const auto request = parameters ? *parameters : d3d8::PresentParameters{};
+    const HRESULT result = g_createDevice.original(self, adapter, type, focus, flags, parameters, output);
+    if (g_logLevel) LogDevice("CreateDevice requested", request, result, _ReturnAddress());
+    if (SUCCEEDED(result) && output && *output) {
+        void* device = *output;
+        if (parameters) {
+            SetDevice(device, *parameters, focus);
+            if (g_logLevel) LogDevice("CreateDevice returned", *parameters, result, _ReturnAddress());
+        }
+        if (g_hookPresent || g_logLevel == 2) {
+            g_reset.Install(device, d3d8::kReset, Reset, "Reset");
+            g_present.Install(device, d3d8::kPresent, Present, "Present");
+        }
+        if (g_logLevel == 2) {
+            g_setTransform.Install(device, d3d8::kSetTransform, SetTransform, "SetTransform");
+            g_setViewport.Install(device, d3d8::kSetViewport, SetViewport, "SetViewport");
+        }
+    }
+    return result;
+}
+
+}  // namespace
+
+extern "C" void* WINAPI Direct3DCreate8(UINT sdkVersion) {
+    InitOnceExecuteOnce(&g_init, Initialize, nullptr, nullptr);
+    if (!g_create) return nullptr;
+    void* d3d = g_create(sdkVersion);
+    auto* caller = _ReturnAddress();
+    if (g_logLevel) {
+        char location[64]{};
+        DescribeCaller(caller, location);
+        Log("Direct3DCreate8: SDK=%u result=%p caller=%s", sdkVersion, d3d, location);
+    }
+    if (d3d) {
+        for (const auto* fix : g_activeFixes) {
+            if (fix->onDirect3DCreate) fix->onDirect3DCreate(g_context, reinterpret_cast<uintptr_t>(caller));
+        }
+        if (g_logLevel || g_hookPresent)
+            g_createDevice.Install(d3d, d3d8::kCreateDevice, CreateDevice, "CreateDevice");
+    }
+    return d3d;
+}

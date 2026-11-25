@@ -1,0 +1,24 @@
+# Local copies of game files, runtime captures and test runs
+/samples/local/
+/[Mm]ovies/
+/[Ss]ave/
+/[Ss]cenes/
+*.[Ee][Xx][Ee]
+*.[Dd][Ll][Ll]
+*.[Zz][Ii][Pp]
+*.[Ww][Aa][Vv]
+*.[Ww][Hh][Dd]
+*.[Bb][Ii][Kk]
+*.dmp
+*.bin
+
+# Local agent settings and Python cache
+/.claude/settings.local.json
+__pycache__/
+*.pyc
+
+# Build and release output
+/build/
+/out/
+/dist/
+contracts-enhanced.log

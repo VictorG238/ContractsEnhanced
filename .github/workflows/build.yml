@@ -1,0 +1,45 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Python tests
+        run: python -m unittest discover -s tests
+
+      - name: Configure Win32
+        run: cmake -S . -B build -A Win32
+
+      - name: Build
+        run: cmake --build build --config Release --parallel 4
+
+      - name: Native tests
+        run: ctest --test-dir build -C Release --output-on-failure -E "_smoke$"
+
+      - name: Device smoke tests
+        continue-on-error: true
+        run: ctest --test-dir build -C Release --output-on-failure -R "_smoke$"
+
+      - name: Package
+        run: python -I tools/package_release.py
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ContractsEnhanced-Win32
+          path: dist/ContractsEnhanced-*.zip
+          if-no-files-found: error
