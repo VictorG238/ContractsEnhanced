@@ -12,7 +12,8 @@ add_compile_options(/W4 /permissive- /utf-8)
 
 add_library(contracts_fixes STATIC src/fixes/registry.cpp src/fixes/framelimit.cpp src/fixes/aspect.cpp
             src/fixes/menuscale.cpp src/fixes/settings.cpp src/fixes/timer.cpp
-            src/common/game_ini.cpp src/common/timer_patch.cpp src/common/game_build.cpp)
+            src/common/code_patch.cpp src/common/game_ini.cpp src/common/timer_patch.cpp
+            src/common/game_build.cpp)
 target_compile_definitions(contracts_fixes PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
 target_link_libraries(contracts_fixes PUBLIC user32 gdi32 bcrypt)
 

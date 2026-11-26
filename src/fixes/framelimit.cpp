@@ -71,7 +71,8 @@ bool Initialize(const FixContext& context) {
     g_frequency = frequency.QuadPart;
     if (context.Enabled(L"framelimit")) {
         wchar_t value[32]{};
-        const DWORD length = GetPrivateProfileStringW(L"framelimit", L"MaxFps", L"60", value,
+        // A missing key means the monitor refresh rate, as in the shipped INI.
+        const DWORD length = GetPrivateProfileStringW(L"framelimit", L"MaxFps", L"0", value,
                                                      ARRAYSIZE(value), context.iniPath);
         SetFrameLimit(length < ARRAYSIZE(value) - 1 ? ParseMaxFps(value) : kFallbackFps);
     }

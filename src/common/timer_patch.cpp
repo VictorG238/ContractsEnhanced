@@ -1,11 +1,11 @@
 #include "timer_patch.h"
 
 #include <windows.h>
-#include <tlhelp32.h>
 
 #include <cstring>
 
 #include "../fixes/timer.h"
+#include "code_patch.h"
 
 namespace contracts {
 namespace {
@@ -22,60 +22,6 @@ bool ExecutableRange(const uint8_t* address, size_t length, const TimerCallSite&
            (memory.Protect == PAGE_EXECUTE_READ || memory.Protect == PAGE_EXECUTE_READWRITE ||
             memory.Protect == PAGE_EXECUTE_WRITECOPY);
 }
-
-class ThreadFreeze {
-public:
-    ~ThreadFreeze() {
-        for (size_t i = 0; i < count_; ++i) {
-            ResumeThread(threads_[i]);
-            CloseHandle(threads_[i]);
-        }
-    }
-
-    const char* SuspendOthers(uintptr_t begin, uintptr_t end) {
-        const DWORD pid = GetCurrentProcessId();
-        const DWORD self = GetCurrentThreadId();
-        const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
-        if (snapshot == INVALID_HANDLE_VALUE) return "thread snapshot failed";
-
-        const char* error = nullptr;
-        THREADENTRY32 thread{};
-        thread.dwSize = sizeof thread;
-        if (!Thread32First(snapshot, &thread)) error = "thread enumeration failed";
-        while (!error) {
-            if (thread.th32OwnerProcessID == pid && thread.th32ThreadID != self)
-                error = Suspend(thread.th32ThreadID, begin, end);
-            if (error) break;
-            thread.dwSize = sizeof thread;
-            if (!Thread32Next(snapshot, &thread)) {
-                if (GetLastError() != ERROR_NO_MORE_FILES) error = "thread enumeration failed";
-                break;
-            }
-        }
-        CloseHandle(snapshot);
-        return error;
-    }
-
-private:
-    const char* Suspend(DWORD id, uintptr_t begin, uintptr_t end) {
-        if (count_ == ARRAYSIZE(threads_)) return "too many threads to suspend";
-        HANDLE thread = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT, FALSE, id);
-        if (!thread) return "could not open a thread";
-        if (SuspendThread(thread) == static_cast<DWORD>(-1)) {
-            CloseHandle(thread);
-            return "could not suspend a thread";
-        }
-        threads_[count_++] = thread;
-        CONTEXT context{};
-        context.ContextFlags = CONTEXT_CONTROL;
-        if (!GetThreadContext(thread, &context)) return "could not inspect a suspended thread";
-        if (context.Eip >= begin && context.Eip < end) return "thread is executing the timer update";
-        return nullptr;
-    }
-
-    HANDLE threads_[256]{};
-    size_t count_ = 0;
-};
 
 LONG ReadOperand(const uint8_t* location) {
     LONG value;

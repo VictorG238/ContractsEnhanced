@@ -228,7 +228,7 @@ int main() {
             invalid.updateBegin = reinterpret_cast<uintptr_t>(&WorkerLoop);
             invalid.updateEnd = invalid.updateBegin + 32;
             const char* busy = InstallTimerRedirect(invalid);
-            Check(busy && std::strstr(busy, "executing the timer"), "refuse while another thread is in the update");
+            Check(busy && std::strstr(busy, "executing the patch site"), "refuse while another thread is in the update");
         }
         InterlockedExchange(&g_workerStop, 1);
         Check(WaitForSingleObject(worker, 2000) == WAIT_OBJECT_0, "resume the worker after refusal");

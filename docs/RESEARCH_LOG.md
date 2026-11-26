@@ -74,3 +74,7 @@ Not ported: the reference's `keyhole` and `axebreak` fixes, which target Silent 
 - The unfixed clock follows the truncation model at fixed caps. Above 1024 FPS it nearly stops, the same failure the reference saw in Hitman 2. With `timer` the clock stayed within ±0.1% from 60 to about 1500 FPS.
 - `CONFIRMED` runtime: `[sys+0x38]` and `[sys+0x14]` track the main clock within one tick uncapped with `timer` on, so they derive from it. A static survey found 26 sites reading a `+0x2c` float, multiplying by 1024 and calling `_ftol`. Those sampled convert durations or absolute times compared against `[sys+0x38]`, losing under 1 ms once rather than per frame. `OPEN`: animation, physics, NPC and cutscene behavior at high frame rates, which need visual checks.
 - One 144 FPS run without `timer` stayed paused (clock constant) and was repeated; the game pauses without focus.
+
+## 2026-11-25 · Engine-camera field of view
+
+`CONFIRMED` in the tester's log: all FOV steps happened in the main menu, where the D3D-only setting had no target, and the setting could not exceed 100%. Static tracing showed the camera packet copy at `0x623a81` feeding both the D3D perspective builder and a scene setup at `0x6c04f0`. REA/Ghidra identified the gameplay camera class `ZHM2CameraClass` (vtable `0x7207b0`). The isolated first mission at 135% submitted `m11=1.110694` from the engine with complete scenery, and the main menu stayed at `m11=2.414214`. The capture also showed a HUD meter moving toward the centre at 135%. [Fix catalog](FIXES.md#camera-field-of-view)

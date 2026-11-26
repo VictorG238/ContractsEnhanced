@@ -74,22 +74,20 @@ int main() {
     Change(context, DisplayMode, -1);
     Check(!g_game.windowed && ReadText(gameIni).find("Window") == std::string::npos, "display mode removes the flag");
 
-    // Field of view: live value and saved value change together, clamped to 70..100.
+    // Field of view: without the engine patch (another executable, or this test) the row does nothing.
+    Check(!CameraFovAvailable(), "the engine camera patch is not installed outside the game");
     Change(context, FieldOfView, 1);
-    Check(GetFovPercent() == 90 && GetPrivateProfileIntW(L"settings", L"FovPercent", 0, modIni) == 90,
-          "field of view right widens toward the original and saves");
-    for (int i = 0; i < 4; ++i) Change(context, FieldOfView, 1);
-    Check(GetFovPercent() == 100, "field of view stops at the original angle");
-    for (int i = 0; i < 10; ++i) Change(context, FieldOfView, -1);
+    Check(GetFovPercent() == 85, "the field of view row is inert without the engine patch");
+    // With it, live and saved values change together through ApplyFov, clamped to 70..140.
+    ApplyFov(context, 135);
+    Check(GetFovPercent() == 135 && GetPrivateProfileIntW(L"settings", L"FovPercent", 0, modIni) == 135,
+          "a wider field of view applies and saves");
+    ApplyFov(context, 200);
+    Check(GetFovPercent() == 140 && GetPrivateProfileIntW(L"settings", L"FovPercent", 0, modIni) == 140,
+          "the field of view stops at 140%");
+    ApplyFov(context, 10);
     Check(GetFovPercent() == 70 && GetPrivateProfileIntW(L"settings", L"FovPercent", 0, modIni) == 70,
-          "field of view stops at 70%");
-    d3d8::Matrix lens{};
-    lens.m[0][0] = 1.428148f;
-    lens.m[1][1] = 1.904197f;
-    lens.m[2][3] = 1.0f;
-    const d3d8::Viewport full{0, 0, 1920, 1080, 0.0f, 1.0f};
-    Check(AdjustStockLens(lens, full, 1920, 1080, false, GetFovPercent()) && lens.m[0][0] > 2.0f,
-          "the panel's field of view reaches the projection callback");
+          "the field of view stops at 70%");
 
     // Frame rate limit: live pacer and INI.
     Change(context, FrameLimit, 1);

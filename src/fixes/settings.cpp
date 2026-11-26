@@ -259,8 +259,8 @@ constexpr const wchar_t* kRowLabels[] = {L"Resolution", L"Display mode", L"Field
 constexpr const wchar_t* kRowHelp[] = {
     L"Screen resolution written to HitmanContracts.ini. Takes effect after restarting the game.",
     L"Fullscreen or windowed, written to HitmanContracts.ini. Takes effect after restarting the game.",
-    L"Narrows the gameplay camera in missions (menus keep theirs). 100% is the original 70 degrees, the widest "
-    L"the engine draws. Applies immediately.",
+    L"Gameplay camera in missions; menus keep theirs. 100% is the original 70 degrees. With widescreen "
+    L"proportions, about 135% keeps the original vertical view. Applies immediately.",
     L"Caps the frame rate. Default: monitor refresh. Unlimited is not recommended: some game timing still "
     L"depends on the frame rate.",
     L"Field of view 100% and frame rate limit at monitor refresh. Resolution and display mode stay as they are.",
@@ -529,7 +529,11 @@ bool PaintPage() {
                            g_game.modeChanged ? L" *" : L"");
                 break;
             case FieldOfView:
-                swprintf_s(value, L"%d%%  (%.0f°)", GetFovPercent(), FovDegrees(GetFovPercent()));
+                if (CameraFovAvailable()) {
+                    swprintf_s(value, L"%d%%  (%.0f°)", GetFovPercent(), FovDegrees(GetFovPercent()));
+                } else {
+                    wcscpy_s(value, L"Unavailable");
+                }
                 break;
             case FrameLimit: {
                 const int limit = GetFrameLimit();
@@ -764,7 +768,9 @@ void Change(const FixContext& context, int row, int direction) {
             g_game.modeChanged = true;
             ApplyGameIni(context, "display mode changed");
             break;
-        case FieldOfView: ApplyFov(context, GetFovPercent() + direction * kFovStep); break;
+        case FieldOfView:
+            if (CameraFovAvailable()) ApplyFov(context, GetFovPercent() + direction * kFovStep);
+            break;
         case FrameLimit: ApplyFps(context, StepFps(GetFrameLimit(), direction)); break;
         case Defaults:
             ApplyFov(context, kFovDefault);

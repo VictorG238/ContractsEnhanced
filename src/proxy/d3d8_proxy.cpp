@@ -222,11 +222,6 @@ struct RenderThread {
     HWND window = nullptr;
     DWORD backBufferWidth = 0, backBufferHeight = 0;
     d3d8::Viewport viewport{};
-    // The engine skips SetTransform when its cached projection is unchanged (0x5e6780), so a live lens change is
-    // applied by re-submitting the last game projection with the fixes' current settings.
-    bool haveProjection = false;
-    d3d8::Matrix gameProjection{}, submittedProjection{};
-    d3d8::Viewport projectionViewport{};
     int64_t sampledAt = 0;
     unsigned frames = 0;
     struct Projection {
@@ -245,7 +240,6 @@ void SetDevice(void* device, const d3d8::PresentParameters& parameters, HWND win
     g_render.backBufferWidth = parameters.BackBufferWidth;
     g_render.backBufferHeight = parameters.BackBufferHeight;
     g_render.viewport = {0, 0, g_render.backBufferWidth, g_render.backBufferHeight, 0.0f, 1.0f};
-    g_render.haveProjection = false;  // device transforms are reset; the game submits a new projection
     g_render.sampledAt = 0;
     g_render.frames = 0;
     g_render.fullCount = g_render.offscreenCount = 0;
@@ -276,8 +270,6 @@ void SamplePresent() {
     g_render.frames = 0;
 }
 
-void RefreshProjection(void* self);
-
 HRESULT WINAPI Present(void* self, const RECT* source, const RECT* destination, HWND overrideWindow,
                        const RGNDATA* dirty) {
     const HWND window = overrideWindow ? overrideWindow : (g_render.device == self ? g_render.window : nullptr);
@@ -292,7 +284,6 @@ HRESULT WINAPI Present(void* self, const RECT* source, const RECT* destination, 
         for (const auto* fix : g_activeFixes) {
             if (fix->onPresent) fix->onPresent(g_context, self, window);
         }
-        RefreshProjection(self);
         SamplePresent();
     }
     return result;
@@ -316,42 +307,19 @@ HRESULT WINAPI SetViewport(void* self, const d3d8::Viewport* viewport) {
     return result;
 }
 
-// Applies the active projection fixes to a game projection submitted with `viewport`.
-d3d8::Matrix AdjustProjection(const d3d8::Matrix& game, const d3d8::Viewport& viewport) {
-    d3d8::Matrix adjusted = game;
-    for (const auto* fix : g_activeFixes) {
-        if (fix->onProjection)
-            fix->onProjection(adjusted, viewport, g_render.backBufferWidth, g_render.backBufferHeight);
-    }
-    return adjusted;
-}
-
-// After a live settings change, re-submits the game's current projection so the device matches it.
-void RefreshProjection(void* self) {
-    if (!g_hookProjection || g_render.device != self || !g_render.haveProjection) return;
-    const d3d8::Matrix adjusted = AdjustProjection(g_render.gameProjection, g_render.projectionViewport);
-    if (memcmp(&adjusted, &g_render.submittedProjection, sizeof adjusted) == 0) return;
-    if (SUCCEEDED(g_setTransform.original(self, d3d8::kProjection, &adjusted))) {
-        g_render.submittedProjection = adjusted;
-        Log("projection: re-applied after a live lens change (m11=%.6f m22=%.6f)", adjusted.m[0][0],
-            adjusted.m[1][1]);
-    }
-}
-
 HRESULT WINAPI SetTransform(void* self, DWORD state, const d3d8::Matrix* matrix) {
     d3d8::Matrix adjusted{};
-    const bool track = state == d3d8::kProjection && matrix && g_hookProjection && g_render.device == self;
-    if (track) {
-        g_render.gameProjection = *matrix;
-        g_render.projectionViewport = g_render.viewport;
-        adjusted = AdjustProjection(*matrix, g_render.viewport);
-        matrix = &adjusted;
+    if (state == d3d8::kProjection && matrix && g_hookProjection && g_render.device == self) {
+        adjusted = *matrix;
+        bool changed = false;
+        for (const auto* fix : g_activeFixes) {
+            if (fix->onProjection)
+                changed |= fix->onProjection(adjusted, g_render.viewport, g_render.backBufferWidth,
+                                             g_render.backBufferHeight);
+        }
+        if (changed) matrix = &adjusted;
     }
     const HRESULT result = g_setTransform.original(self, state, matrix);
-    if (track) {
-        g_render.haveProjection = SUCCEEDED(result);
-        g_render.submittedProjection = adjusted;
-    }
     if (SUCCEEDED(result) && state == d3d8::kProjection && matrix && g_logLevel == 2) {
         auto* caller = _ReturnAddress();
         const auto& viewport = g_render.viewport;

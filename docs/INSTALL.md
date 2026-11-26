@@ -6,7 +6,7 @@ The initial target is the Windows Steam release of Hitman: Contracts (app `24743
 
 1. Exit the game and run `ContractsEnhanced-Setup-0.2.1.exe`.
 2. Confirm the detected Steam folder, or browse to the folder containing `HitmanContracts.exe`. Setup checks the executable hash and preserves any `d3d8.dll` from another mod.
-3. Select the fixes you want to test. For a fresh configuration the installer selects the F10 settings panel, the frame limiter at 60 FPS and the game clock fix. The experimental widescreen proportions are off by default.
+3. Select the fixes you want to test. For a fresh configuration the installer selects the F10 settings panel, the frame limiter at the monitor refresh rate and the game clock fix. The experimental widescreen proportions are off by default.
 4. Start the game through Steam. Use the Windows Apps settings to uninstall Contracts Enhanced. The uninstaller removes the mod DLL and leaves your `contracts-enhanced.ini` and any diagnostic log. On reinstall, fix checkboxes update the `Enabled` keys and preserve other settings such as `MaxFps`.
 
 ## Manual ZIP installation
@@ -18,7 +18,7 @@ The initial target is the Windows Steam release of Hitman: Contracts (app `24743
 | Section and key | Values |
 |---|---|
 | `[framelimit] Enabled` | `1` enables the Direct3D 8 frame cap, `0` leaves the native cadence. |
-| `[framelimit] MaxFps` | `60` by default. Use `0` for monitor refresh with a 60 FPS fallback, `-1` for unlimited, or a positive fixed value clamped to 15–1000. Invalid values use 60. |
+| `[framelimit] MaxFps` | `0` by default: the monitor refresh rate, with a 60 FPS fallback. Use `-1` for unlimited or a positive fixed value clamped to 15–1000. Invalid values use 60. |
 | `[settings] Enabled` | `1` enables the in-game panel. Set this key when manually upgrading an old INI. |
 | `[timer] Enabled` | `1` (default) keeps game time at real speed above 60 FPS on the exact supported build, `0` uses the native truncating clock. |
 | `[log] Level` | `0` silent, `1` setup and fix status, `2` adds projection and frame cadence diagnostics. |
