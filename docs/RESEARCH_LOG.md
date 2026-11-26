@@ -78,3 +78,7 @@ Not ported: the reference's `keyhole` and `axebreak` fixes, which target Silent 
 ## 2026-11-25 · Engine-camera field of view
 
 `CONFIRMED` in the tester's log: all FOV steps happened in the main menu, where the D3D-only setting had no target, and the setting could not exceed 100%. Static tracing showed the camera packet copy at `0x623a81` feeding both the D3D perspective builder and a scene setup at `0x6c04f0`. REA/Ghidra identified the gameplay camera class `ZHM2CameraClass` (vtable `0x7207b0`). The isolated first mission at 135% submitted `m11=1.110694` from the engine with complete scenery, and the main menu stayed at `m11=2.414214`. The capture also showed a HUD meter moving toward the centre at 135%. [Fix catalog](FIXES.md#camera-field-of-view)
+
+## 2026-11-25 · Engine-side proportions
+
+`CONFIRMED` in the tester's screenshot: with the D3D-only `aspect`, the held briefcase and pistol hung below 47's hands at 4/3 of the hands' distance from the screen centre. The skinned body used the engine's matrix while rigid weapons used the corrected fixed-function transform. REA decompilation of the builder `0x5e64c0` and the helper `0x6cec10` gave the vertical extent in terms of `[packet+0x124]`, and `aspect` now scales that field for `ZHM2CameraClass` after `0x623b25`. The isolated first mission in a window then submitted `m11=1.499437 m22=2.665666` from the engine, with the pistol in 47's hand and the main menu unchanged. [Fix catalog](FIXES.md#aspect)

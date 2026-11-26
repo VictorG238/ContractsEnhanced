@@ -57,7 +57,8 @@ int wmain(int argc, wchar_t** argv) {
     if (FAILED(d3d8::MethodAt<d3d8::SetViewport>(device, d3d8::kSetViewport)(device, &viewport)) ||
         FAILED(d3d8::MethodAt<d3d8::SetTransform>(device, d3d8::kSetTransform)(device, d3d8::kProjection,
                                                                            &projection))) return 1;
-    // The 70-degree gameplay lens on a 16:9 back buffer. The aspect fix submits m22 = m11 * 320 / 180.
+    // The 70-degree gameplay lens on a 16:9 back buffer. The aspect fix works inside the engine's camera packet, so
+    // the proxy submits the game's matrix unchanged.
     projection.m[0][0] = 1.428148f;
     projection.m[1][1] = 1.904197f;
     projection.m[2][3] = 1.0f;
@@ -86,7 +87,7 @@ int wmain(int argc, wchar_t** argv) {
     if (!active) return diagnostics.empty() ? 0 : 1;
     return elapsed >= 920 && diagnostics.find("CreateDevice returned: 320x180") != std::string::npos &&
                    diagnostics.find("Projection: viewport=320x180 m11=1.500000 m22=2.000000") != std::string::npos &&
-                   diagnostics.find("Projection: viewport=320x180 m11=1.428148 m22=2.538930") != std::string::npos &&
+                   diagnostics.find("Projection: viewport=320x180 m11=1.428148 m22=1.904197") != std::string::npos &&
                    diagnostics.find("aspect: proportion correction enabled") != std::string::npos &&
                    diagnostics.find("menuscale: legacy setting ignored; using the native main-menu projection") !=
                        std::string::npos &&
