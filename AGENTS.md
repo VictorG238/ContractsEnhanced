@@ -20,7 +20,7 @@ Start with [the knowledge index](docs/INDEX.md). Read the relevant topic and the
 
 ## Agent skills
 
-Prefer existing hash-matched evidence, then focused REA/Ghidra analysis, then the repository tools and LLVM. See [agent tooling](docs/AGENT_TOOLING.md) for scope and selection.
+Prefer existing hash-matched evidence, then focused REA/Ghidra analysis, then the repository tools and LLVM. See [agent tooling](docs/AGENT_TOOLING.md) for scope and selection. Before using the REA MCP tools, read the host `reverse-engineer-anything` skill: it covers target routing, summary-first results, Evidence IDs, session closing and connection recovery.
 
 | Task | Skill |
 |---|---|

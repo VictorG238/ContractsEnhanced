@@ -7,7 +7,7 @@ description: "Inspect the Windows PE files of Hitman: Contracts. Use when checki
 
 1. Find the executable build in `docs/EXECUTABLE_ANALYSIS.md` and confirm the full SHA-256 of the file being inspected. Use an isolated snapshot under `samples/local/`.
 2. Run `python -I tools/pe_inspect.py --summary <file>` or request `--json` for programmatic fields. Check exact options with `--help`.
-3. Corroborate layout, imports or exports with `llvm-readobj`. For instructions or cross-references, use the `ghidra-analysis` skill.
+3. Corroborate layout, imports or exports with `llvm-readobj`. For REA queries such as `inspect_pe_resources` or `open_binary`, load the host `reverse-engineer-anything` skill first. For instructions or cross-references, use the `ghidra-analysis` skill.
 4. Read the section table before mapping an RVA. File data can only back the raw portion of the section. Account for the actual module base during runtime comparisons.
 
 | Location | Meaning |
