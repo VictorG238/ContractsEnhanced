@@ -3,6 +3,8 @@
 #include <cstdint>
 #include <windows.h>
 
+#include "../common/d3d8_min.h"
+
 namespace contracts {
 
 struct FixContext {
@@ -23,9 +25,14 @@ struct Fix {
     const wchar_t* id;
     bool (*initialize)(const FixContext& context);
     void (*onPresent)(const FixContext& context, void* device, HWND window);
+    // `caller` is the first return address outside the proxy and Windows compatibility shims.
     void (*onDirect3DCreate)(const FixContext& context, uintptr_t caller) = nullptr;
     void (*onBeforePresent)(const FixContext&, void* device, HWND window, unsigned width, unsigned height) = nullptr;
     void (*onBeforeReset)(void* device) = nullptr;
+    // SetTransform(D3DTS_PROJECTION) with the active viewport and back buffer. Returns true if it changed `m`.
+    bool (*onProjection)(d3d8::Matrix& m, const d3d8::Viewport& viewport, unsigned width, unsigned height) = nullptr;
+    // Process exit, after the engine has shut down. File writes only.
+    void (*onDetach)(const FixContext& context) = nullptr;
 };
 
 extern const Fix* const kFixes[];

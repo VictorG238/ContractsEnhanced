@@ -1,6 +1,7 @@
 # Known issues and open checks
 
-- `CONFIRMED` A first-mission projection keeps a 4:3 matrix ratio at 1920×1080. Camera, HUD, menu, map and offscreen passes need finer separation before changing the projection.
+- `CONFIRMED` A first-mission projection keeps a 4:3 matrix ratio at 1920×1080. The experimental `aspect` fix (0.3.0, off by default) and the F10 field of view only narrow that stock lens on the full viewport. `CONFIRMED` in the game: widening it from the D3D layer shows culled scenery. `OPEN`: Hor+ through the engine camera, and whether HUD, map, inventory, cutscene or offscreen draws share the lens.
+- `OPEN` The F10 resolution and display mode rows have not been checked in the game, including whether the game rewrites `HitmanContracts.ini` at exit.
 - `CONFIRMED` The local Direct3D 8 runtime rejected 2560×1080 in fullscreen. An ultrawide 1280×540 window displayed the first mission with the native projection. `OPEN`: fullscreen ultrawide on an adapter exposing the mode and correct framing across aspect ratios.
 - `OPEN` The main clock fix has a narrow scope. Timing for movement, physics, other tick conversions, NPC behavior, animation, sound, cutscenes and input needs its own checks at high FPS.
 - `OPEN` OpenGL, retail and other store builds, ReShade and other graphics wrappers, and multiple-monitor behavior are outside the verified configuration.

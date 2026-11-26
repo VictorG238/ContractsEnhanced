@@ -34,6 +34,7 @@ en.FixGroup=Fixes to test
 en.FrameLimit=Frame rate limiter (60 FPS with a new configuration)
 en.Settings=In-game settings panel (F10)
 en.Timer=Experimental game clock fix
+en.Aspect=Experimental widescreen proportions (no 4:3 stretch)
 en.NoGame=Choose the folder containing HitmanContracts.exe.
 en.UnsupportedGame=This installer supports the Steam 1.0.0.175 executable (build 172034). The selected executable does not match that build.
 en.ForeignProxy=This folder already contains a d3d8.dll from another setup. The installer has left it in place.
@@ -41,6 +42,7 @@ es.FixGroup=Correcciones para probar
 es.FrameLimit=Límite de FPS (60 FPS con una configuración nueva)
 es.Settings=Panel de configuración dentro del juego (F10)
 es.Timer=Corrección experimental del reloj del juego
+es.Aspect=Proporciones panorámicas experimentales (sin estirar el 4:3)
 es.NoGame=Selecciona la carpeta que contiene HitmanContracts.exe.
 es.UnsupportedGame=Este instalador admite el ejecutable de Steam 1.0.0.175 (build 172034). El ejecutable seleccionado no coincide con esa versión.
 es.ForeignProxy=Esta carpeta ya contiene un d3d8.dll de otra instalación. El instalador lo ha dejado intacto.
@@ -49,6 +51,7 @@ es.ForeignProxy=Esta carpeta ya contiene un d3d8.dll de otra instalación. El in
 Name: "framelimit"; Description: "{cm:FrameLimit}"; GroupDescription: "{cm:FixGroup}"
 Name: "settings"; Description: "{cm:Settings}"; GroupDescription: "{cm:FixGroup}"
 Name: "timer"; Description: "{cm:Timer}"; GroupDescription: "{cm:FixGroup}"; Flags: unchecked
+Name: "aspect"; Description: "{cm:Aspect}"; GroupDescription: "{cm:FixGroup}"; Flags: unchecked
 
 [Files]
 Source: "{#ProxyDll}"; DestDir: "{app}"; DestName: "d3d8.dll"; Flags: ignoreversion
@@ -64,7 +67,8 @@ Filename: "{app}\contracts-enhanced.ini"; Section: "settings"; Key: "Enabled"; S
 Filename: "{app}\contracts-enhanced.ini"; Section: "settings"; Key: "Enabled"; String: "0"; Tasks: not settings
 Filename: "{app}\contracts-enhanced.ini"; Section: "timer"; Key: "Enabled"; String: "1"; Tasks: timer
 Filename: "{app}\contracts-enhanced.ini"; Section: "timer"; Key: "Enabled"; String: "0"; Tasks: not timer
-
+Filename: "{app}\contracts-enhanced.ini"; Section: "aspect"; Key: "Enabled"; String: "1"; Tasks: aspect
+Filename: "{app}\contracts-enhanced.ini"; Section: "aspect"; Key: "Enabled"; String: "0"; Tasks: not aspect
 [Code]
 const
   GameExe = 'HitmanContracts.exe';

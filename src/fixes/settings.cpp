@@ -2,12 +2,18 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <cwchar>
 #include <cstring>
 
+#include <string>
+#include <vector>
+
 #include "../common/d3d8_min.h"
+#include "../common/game_ini.h"
 #include "fix.h"
 #include "framelimit.h"
+#include "aspect.h"
 
 namespace contracts {
 namespace {
@@ -242,9 +248,25 @@ using CreateTextureFn = HRESULT (WINAPI*)(void*, UINT, UINT, UINT, DWORD, DWORD,
 struct LockedRect { INT pitch; void* bits; };
 using LockRectFn = HRESULT (WINAPI*)(void*, UINT, LockedRect*, const RECT*, DWORD);
 
-constexpr int kPanelWidth = 512, kPanelHeight = 256, kRowsTop = 64, kRowHeight = 38;
-enum Row { FrameLimit, Defaults, ClosePanel, RowCount };
-constexpr const wchar_t* kRowLabels[] = {L"Frame rate limit", L"Restore defaults", L"Close"};
+// Layout in panel units. The page is painted at screen pixels (units × scale) into a power-of-two texture.
+constexpr int kPanelWidth = 512, kPanelHeight = 440, kRowsTop = 70, kRowHeight = 44;
+constexpr int kMaxTexture = 2048;
+constexpr int kValueLeft = 280, kValueMiddle = 380;  // value column; clicks left of the middle step back
+enum Row { ScreenResolution, DisplayMode, FieldOfView, FrameLimit, Defaults, ClosePanel, RowCount };
+// Drawn in small capitals, like the game's own menus.
+constexpr const wchar_t* kRowLabels[] = {L"Resolution", L"Display mode", L"Field of view",
+                                         L"Frame rate limit", L"Restore defaults", L"Close"};
+constexpr const wchar_t* kRowHelp[] = {
+    L"Screen resolution written to HitmanContracts.ini. Takes effect after restarting the game.",
+    L"Fullscreen or windowed, written to HitmanContracts.ini. Takes effect after restarting the game.",
+    L"Narrows the gameplay camera in missions (menus keep theirs). 100% is the original 70 degrees, the widest "
+    L"the engine draws. Applies immediately.",
+    L"Caps the frame rate. Default: monitor refresh. Unlimited is not recommended: some game timing still "
+    L"depends on the frame rate.",
+    L"Field of view 100% and frame rate limit at monitor refresh. Resolution and display mode stay as they are.",
+    L"Close this panel (F10 or Esc).",
+};
+constexpr bool HasValue(int row) { return row <= FrameLimit; }
 constexpr int kFpsChoices[] = {0, 30, 60, 75, 90, 120, 144, 165, 240, 360, kUnlimitedFps};
 
 struct Page {
@@ -254,9 +276,118 @@ struct Page {
     bool mouseSeen = false;
     double cursorX = 0, cursorY = 0;
     unsigned previousKeys = 0;
-    int selected = FrameLimit;
+    int selected = ScreenResolution;
+    unsigned width = 0, height = 0;
+    double scale = 0;                         // screen pixels per panel unit
+    int pixelWidth = 0, pixelHeight = 0;      // painted size
+    int textureWidth = 0, textureHeight = 0;  // power-of-two texture holding it
     const wchar_t* status = L"";
 } g_page;
+
+// HitmanContracts.ini: resolution and display mode. The original lines are kept in [original] of the mod INI on
+// the first change, and pending changes are applied again at exit in case the game rewrites its file.
+struct GameSettings {
+    wchar_t path[MAX_PATH]{};
+    std::vector<Resolution> resolutions;
+    int resolution = 0;
+    bool windowed = false;
+    bool resolutionChanged = false, modeChanged = false;
+} g_game;
+
+bool ReadWholeFile(const wchar_t* path, std::string* out) {
+    const HANDLE file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
+                                    0, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return false;
+    const DWORD size = GetFileSize(file, nullptr);
+    bool ok = size != INVALID_FILE_SIZE && size < (1u << 20);
+    if (ok) {
+        out->resize(size);
+        DWORD read = 0;
+        ok = size == 0 || (ReadFile(file, &(*out)[0], size, &read, nullptr) && read == size);
+    }
+    CloseHandle(file);
+    return ok;
+}
+
+// Writes beside the target and then replaces it, so a crash cannot leave a partial game INI.
+bool WriteWholeFile(const wchar_t* path, const std::string& data) {
+    wchar_t temporary[MAX_PATH];
+    if (swprintf_s(temporary, L"%ls.ce-tmp", path) < 0) return false;
+    const HANDLE file = CreateFileW(temporary, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL,
+                                    nullptr);
+    if (file == INVALID_HANDLE_VALUE) return false;
+    DWORD written = 0;
+    const bool ok = data.empty() ||
+                    (WriteFile(file, data.data(), static_cast<DWORD>(data.size()), &written, nullptr) &&
+                     written == data.size());
+    CloseHandle(file);
+    if (ok && MoveFileExW(temporary, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return true;
+    DeleteFileW(temporary);
+    return false;
+}
+
+bool WriteGameIni(const FixContext& context, const char* reason) {
+    if (!g_game.resolutionChanged && !g_game.modeChanged) return true;
+    std::string text;
+    if (!ReadWholeFile(g_game.path, &text)) {
+        context.log("settings: %s: HitmanContracts.ini could not be read", reason);
+        return false;
+    }
+    if (GetPrivateProfileIntW(L"original", L"Saved", 0, context.iniPath) != 1) {
+        std::string resolution;
+        wchar_t value[64]{};
+        if (FindIniLine(text, "Resolution", &resolution))
+            MultiByteToWideChar(CP_ACP, 0, resolution.c_str(), -1, value, ARRAYSIZE(value));
+        WritePrivateProfileStringW(L"original", L"Resolution", value[0] ? value : L"(none)", context.iniPath);
+        WritePrivateProfileStringW(L"original", L"Window", FindIniLine(text, "Window", nullptr) ? L"1" : L"0",
+                                   context.iniPath);
+        WritePrivateProfileStringW(L"original", L"Saved", L"1", context.iniPath);
+    }
+    std::string updated = text;
+    if (g_game.resolutionChanged && g_game.resolution < static_cast<int>(g_game.resolutions.size())) {
+        char value[32];
+        const auto& mode = g_game.resolutions[g_game.resolution];
+        sprintf_s(value, "%ux%u", mode.width, mode.height);
+        updated = SetIniLine(updated, "Resolution", value);
+    }
+    if (g_game.modeChanged) updated = SetIniLine(updated, "Window", "", !g_game.windowed);
+    if (updated == text) return true;
+    const bool saved = WriteWholeFile(g_game.path, updated);
+    context.log("settings: %s: HitmanContracts.ini %s", reason, saved ? "updated" : "could not be written");
+    return saved;
+}
+
+void LoadGameSettings(const FixContext& context) {
+    const DWORD length = GetModuleFileNameW(nullptr, g_game.path, MAX_PATH);
+    wchar_t* slash = length && length < MAX_PATH ? wcsrchr(g_game.path, L'\\') : nullptr;
+    if (!slash || wcscpy_s(slash + 1, MAX_PATH - (slash + 1 - g_game.path), L"HitmanContracts.ini")) {
+        g_game.path[0] = 0;
+        return;
+    }
+    Resolution current;
+    std::string text, value;
+    if (ReadWholeFile(g_game.path, &text)) {
+        if (FindIniLine(text, "Resolution", &value)) ParseResolution(value, &current);
+        g_game.windowed = FindIniLine(text, "Window", nullptr);
+    }
+    if (!current.width) {
+        // The game uses the primary screen size when the key is missing.
+        current = {static_cast<unsigned>(GetSystemMetrics(SM_CXSCREEN)),
+                   static_cast<unsigned>(GetSystemMetrics(SM_CYSCREEN))};
+    }
+    std::vector<Resolution> modes;
+    DEVMODEW mode{};
+    mode.dmSize = sizeof mode;
+    for (DWORD i = 0; EnumDisplaySettingsW(nullptr, i, &mode); ++i) {
+        if (mode.dmBitsPerPel == 32) modes.push_back({mode.dmPelsWidth, mode.dmPelsHeight});
+    }
+    g_game.resolutions = ResolutionChoices(std::move(modes), current);
+    for (size_t i = 0; i < g_game.resolutions.size(); ++i)
+        if (g_game.resolutions[i] == current) g_game.resolution = static_cast<int>(i);
+    context.log("settings: HitmanContracts.ini %ux%u %s, %u display modes, field of view %d%%", current.width,
+                current.height, g_game.windowed ? "windowed" : "fullscreen",
+                static_cast<unsigned>(g_game.resolutions.size()), GetFovPercent());
+}
 
 void ReleasePage(void* device) {
     if (device != g_page.device) return;
@@ -267,7 +398,7 @@ void ReleasePage(void* device) {
 }
 
 RECT RowBounds(int row) {
-    return {22, kRowsTop + kRowHeight * row, kPanelWidth - 22, kRowsTop + kRowHeight * (row + 1) - 4};
+    return {22, kRowsTop + kRowHeight * row, kPanelWidth - 22, kRowsTop + kRowHeight * (row + 1) - 6};
 }
 
 void Fill(HDC dc, const RECT& rect, COLORREF color) {
@@ -280,19 +411,66 @@ void Text(HDC dc, const wchar_t* text, RECT rect, UINT alignment, COLORREF color
     DrawTextW(dc, text, -1, &rect, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | alignment);
 }
 
-HFONT Font(int size, int weight) {
-    return CreateFontW(-size, 0, 0, 0, weight, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
-                       CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH, L"Segoe UI");
+HFONT Font(double size, int weight, const wchar_t* face) {
+    return CreateFontW(-static_cast<int>(size + 0.5), 0, 0, 0, weight, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+                       OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, face);
+}
+
+// Hitman: Contracts palette, taken from its menus: moonlit slate-blue surfaces, silver rules and white small-caps
+// text. Red appears only in the CONTRACTS word, as in the game's logo.
+constexpr COLORREF kSurface = RGB(12, 16, 21), kBorder = RGB(58, 70, 82), kRule = RGB(44, 54, 64);
+constexpr COLORREF kSelection = RGB(28, 37, 47), kSilver = RGB(176, 192, 206), kLogoRed = RGB(176, 30, 34);
+constexpr COLORREF kBright = RGB(236, 239, 242), kMuted = RGB(132, 146, 160);
+
+// Draws `text` in small capitals like the game's menus: capitals and digits use `large`, lower-case letters are
+// upper-cased in `small`, all on one baseline. Returns the width; draws nothing when `draw` is false.
+int SmallCaps(HDC dc, const wchar_t* text, int x, int baseline, HFONT large, HFONT small, COLORREF color, bool draw) {
+    SetTextAlign(dc, TA_LEFT | TA_BASELINE);
+    SetTextColor(dc, color);
+    const int start = x;
+    for (const wchar_t* p = text; *p;) {
+        const bool lower = IsCharLowerW(*p) != FALSE;
+        const wchar_t* end = p;
+        while (*end && (IsCharLowerW(*end) != FALSE) == lower) ++end;
+        wchar_t run[96];
+        const int length = static_cast<int>(std::min<ptrdiff_t>(end - p, ARRAYSIZE(run) - 1));
+        wmemcpy(run, p, length);
+        run[length] = 0;
+        if (lower) CharUpperBuffW(run, length);
+        SelectObject(dc, lower ? small : large);
+        SIZE size{};
+        GetTextExtentPoint32W(dc, run, length, &size);
+        if (draw) TextOutW(dc, x, baseline, run, length);
+        x += size.cx;
+        p = end;
+    }
+    SetTextAlign(dc, TA_LEFT | TA_TOP);
+    return x - start;
+}
+
+// Baseline that centres capital letters of `font` vertically in [top, bottom).
+int CapBaseline(HDC dc, HFONT font, int top, int bottom) {
+    SelectObject(dc, font);
+    TEXTMETRICW metrics{};
+    GetTextMetricsW(dc, &metrics);
+    const int capHeight = metrics.tmAscent - metrics.tmInternalLeading;
+    return top + (bottom - top + capHeight) / 2;
 }
 
 bool PaintPage() {
+    const double s = g_page.scale;
+    const int width = g_page.pixelWidth, height = g_page.pixelHeight;
+    const auto px = [s](RECT r) {
+        return RECT{static_cast<LONG>(r.left * s + 0.5), static_cast<LONG>(r.top * s + 0.5),
+                    static_cast<LONG>(r.right * s + 0.5), static_cast<LONG>(r.bottom * s + 0.5)};
+    };
     void* pixels = nullptr;
     HDC dc = CreateCompatibleDC(nullptr);
     if (!dc) return false;
     BITMAPINFO info{};
     info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-    info.bmiHeader.biWidth = kPanelWidth;
-    info.bmiHeader.biHeight = -kPanelHeight;
+    info.bmiHeader.biWidth = width;
+    info.bmiHeader.biHeight = -height;
     info.bmiHeader.biPlanes = 1;
     info.bmiHeader.biBitCount = 32;
     HBITMAP bitmap = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &pixels, nullptr, 0);
@@ -303,46 +481,87 @@ bool PaintPage() {
     }
 
     HGDIOBJ oldBitmap = SelectObject(dc, bitmap);
-    HFONT title = Font(25, FW_SEMIBOLD);
-    HFONT body = Font(17, FW_NORMAL);
-    HFONT help = Font(14, FW_NORMAL);
+    HFONT title = Font(22 * s, FW_NORMAL, L"Times New Roman");
+    HFONT large = Font(17 * s, FW_NORMAL, L"Tahoma");
+    HFONT small = Font(13 * s, FW_NORMAL, L"Tahoma");
+    HFONT help = Font(13 * s, FW_NORMAL, L"Tahoma");
     HGDIOBJ oldFont = SelectObject(dc, title ? title : GetStockObject(DEFAULT_GUI_FONT));
     SetBkMode(dc, TRANSPARENT);
-    constexpr COLORREF panel = RGB(12, 18, 27), edge = RGB(46, 61, 77), selection = RGB(29, 44, 61);
-    constexpr COLORREF steel = RGB(111, 143, 169), bright = RGB(235, 243, 250), muted = RGB(166, 184, 199);
-    Fill(dc, {0, 0, kPanelWidth, kPanelHeight}, edge);
-    Fill(dc, {1, 1, kPanelWidth - 1, kPanelHeight - 1}, panel);
-    Fill(dc, {22, 53, kPanelWidth - 22, 54}, edge);
-    Text(dc, L"Contracts Enhanced", {22, 10, kPanelWidth - 22, 49}, DT_LEFT, bright);
-    if (body) SelectObject(dc, body);
+    const int border = std::max(1, static_cast<int>(s + 0.5));
+    Fill(dc, {0, 0, width, height}, kBorder);
+    Fill(dc, {border, border, width - border, height - border}, kSurface);
+    Fill(dc, px({22, 54, kPanelWidth - 22, 55}), kSilver);
+    // Serif title spaced like the logo: CONTRACTS in red, ENHANCED in silver.
+    SetTextCharacterExtra(dc, static_cast<int>(4 * s));
+    Text(dc, L"CONTRACTS", px({22, 12, kPanelWidth - 22, 50}), DT_LEFT, kLogoRed);
+    SIZE measured{};
+    GetTextExtentPoint32W(dc, L"CONTRACTS ", 10, &measured);
+    RECT enhanced = px({22, 12, kPanelWidth - 22, 50});
+    enhanced.left += measured.cx;
+    Text(dc, L"ENHANCED", enhanced, DT_LEFT, kSilver);
+    SetTextCharacterExtra(dc, static_cast<int>(0.5 * s));
     for (int row = 0; row < RowCount; ++row) {
         const bool selected = row == g_page.selected;
-        RECT rect = RowBounds(row);
+        const RECT rect = px(RowBounds(row));
         if (selected) {
-            Fill(dc, rect, selection);
-            Fill(dc, {rect.left, rect.top, rect.left + 2, rect.bottom}, steel);
+            Fill(dc, rect, kSelection);
+            Fill(dc, {rect.left, rect.top, rect.left + std::max(2, static_cast<int>(2 * s)), rect.bottom}, kSilver);
         }
-        rect.left += 12;
-        Text(dc, kRowLabels[row], rect, DT_LEFT, selected ? bright : muted);
+        const int baseline = CapBaseline(dc, large, rect.top, rect.bottom);
+        SmallCaps(dc, kRowLabels[row], rect.left + static_cast<int>(14 * s), baseline, large, small,
+                  selected ? kBright : kMuted, true);
     }
 
-    wchar_t fps[64];
-    const int limit = GetFrameLimit();
-    if (limit == 0) wcscpy_s(fps, L"<   Monitor refresh   >");
-    else if (limit == kUnlimitedFps) wcscpy_s(fps, L"<   Unlimited   >");
-    else swprintf_s(fps, L"<   %d FPS   >", limit);
-    RECT choice = RowBounds(FrameLimit);
-    choice.right -= 12;
-    Text(dc, fps, choice, DT_RIGHT, bright);
+    for (int row = 0; row < RowCount; ++row) {
+        if (!HasValue(row)) continue;
+        wchar_t value[64]{};
+        switch (row) {
+            case ScreenResolution:
+                if (g_game.resolutions.empty()) {
+                    wcscpy_s(value, L"Unknown");
+                } else {
+                    const auto& mode = g_game.resolutions[g_game.resolution];
+                    swprintf_s(value, L"%u x %u%ls", mode.width, mode.height, g_game.resolutionChanged ? L" *" : L"");
+                }
+                break;
+            case DisplayMode:
+                swprintf_s(value, L"%ls%ls", g_game.windowed ? L"Windowed" : L"Fullscreen",
+                           g_game.modeChanged ? L" *" : L"");
+                break;
+            case FieldOfView:
+                swprintf_s(value, L"%d%%  (%.0f°)", GetFovPercent(), FovDegrees(GetFovPercent()));
+                break;
+            case FrameLimit: {
+                const int limit = GetFrameLimit();
+                if (limit == 0) wcscpy_s(value, L"Monitor refresh");
+                else if (limit == kUnlimitedFps) wcscpy_s(value, L"Unlimited");
+                else swprintf_s(value, L"%d FPS", limit);
+                break;
+            }
+        }
+        wchar_t choice[80];
+        swprintf_s(choice, L"<   %ls   >", value);
+        const RECT rect = px(RowBounds(row));
+        const int baseline = CapBaseline(dc, large, rect.top, rect.bottom);
+        const int right = rect.right - static_cast<int>(12 * s);
+        const int textWidth = SmallCaps(dc, choice, 0, baseline, large, small, 0, false);
+        SmallCaps(dc, choice, right - textWidth, baseline, large, small,
+                  row == g_page.selected ? kBright : kMuted, true);
+    }
+    SetTextCharacterExtra(dc, 0);
 
     if (help) SelectObject(dc, help);
-    Text(dc, g_page.status, {22, 178, kPanelWidth - 22, 205}, DT_LEFT, bright);
+    const int helpTop = kRowsTop + kRowHeight * RowCount + 6;
+    RECT helpBounds = px({22, helpTop, kPanelWidth - 22, helpTop + 52});
+    SetTextColor(dc, kMuted);
+    DrawTextW(dc, kRowHelp[g_page.selected], -1, &helpBounds, DT_LEFT | DT_WORDBREAK | DT_NOPREFIX);
+    Text(dc, g_page.status, px({22, helpTop + 52, kPanelWidth - 22, helpTop + 74}), DT_LEFT, kSilver);
+    Fill(dc, px({22, kPanelHeight - 32, kPanelWidth - 22, kPanelHeight - 31}), kRule);
     Text(dc, L"Arrows to adjust   Enter to select   F10 or Esc to close",
-         {22, 209, kPanelWidth - 22, kPanelHeight - 10}, DT_LEFT, muted);
+         px({22, kPanelHeight - 30, kPanelWidth - 22, kPanelHeight - 6}), DT_LEFT, kMuted);
     SelectObject(dc, oldFont);
-    if (title) DeleteObject(title);
-    if (body) DeleteObject(body);
-    if (help) DeleteObject(help);
+    for (HFONT font : {title, large, small, help})
+        if (font) DeleteObject(font);
     GdiFlush();
 
     LockedRect lock{};
@@ -350,12 +569,13 @@ bool PaintPage() {
     auto unlock = d3d8::MethodAt<DeviceWordFn>(texture, kUnlockRect);
     bool uploaded = false;
     if (SUCCEEDED(d3d8::MethodAt<LockRectFn>(texture, kLockRect)(texture, 0, &lock, nullptr, 0))) {
-        if (lock.bits && lock.pitch >= kPanelWidth * static_cast<int>(sizeof(uint32_t))) {
+        if (lock.bits && lock.pitch >= g_page.textureWidth * static_cast<int>(sizeof(uint32_t))) {
             const auto* source = static_cast<const uint32_t*>(pixels);
-            for (int y = 0; y < kPanelHeight; ++y) {
+            for (int y = 0; y < g_page.textureHeight; ++y) {
                 auto* target = reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(lock.bits) + y * lock.pitch);
-                for (int x = 0; x < kPanelWidth; ++x)
-                    target[x] = 0xf0000000u | (source[y * kPanelWidth + x] & 0xffffffu);
+                for (int x = 0; x < g_page.textureWidth; ++x) {
+                    target[x] = y < height && x < width ? 0xf4000000u | (source[y * width + x] & 0xffffffu) : 0;
+                }
             }
             uploaded = true;
         }
@@ -371,14 +591,31 @@ struct PanelBounds {
     double left, top, scale;
 };
 
+int PowerOfTwo(int value) {
+    int result = 1;
+    while (result < value) result <<= 1;
+    return result;
+}
+
 bool DrawPage(void* device, unsigned width, unsigned height, const PanelBounds& panel) {
     if (g_page.device != device) ReleasePage(g_page.device);
+    // Paint at screen pixels so text stays sharp at any resolution.
+    const double scale = std::min(panel.scale, static_cast<double>(kMaxTexture) / kPanelWidth);
+    if (scale != g_page.scale) {
+        ReleasePage(g_page.device);
+        g_page.scale = scale;
+        g_page.pixelWidth = static_cast<int>(kPanelWidth * scale + 0.5);
+        g_page.pixelHeight = static_cast<int>(kPanelHeight * scale + 0.5);
+        g_page.textureWidth = PowerOfTwo(g_page.pixelWidth);
+        g_page.textureHeight = PowerOfTwo(g_page.pixelHeight);
+    }
     if (!g_page.texture) {
         auto create = d3d8::MethodAt<CreateTextureFn>(device, kCreateTexture);
-        if (FAILED(create(device, kPanelWidth, kPanelHeight, 1, 0, kA8R8G8B8, kManaged, &g_page.texture)) ||
-            !g_page.texture)
+        if (FAILED(create(device, g_page.textureWidth, g_page.textureHeight, 1, 0, kA8R8G8B8, kManaged,
+                          &g_page.texture)) || !g_page.texture)
             return false;
         g_page.device = device;
+        g_page.dirty = true;
     }
     if (g_page.dirty) {
         if (!PaintPage()) return false;
@@ -414,12 +651,17 @@ bool DrawPage(void* device, unsigned width, unsigned height, const PanelBounds& 
         setStage(device, 1, 4, 1);
 
         struct TextureVertex { float x, y, z, rhw, u, v; };
-        const float left = static_cast<float>(panel.left) - 0.5f;
-        const float top = static_cast<float>(panel.top) - 0.5f;
-        const float right = left + static_cast<float>(kPanelWidth * panel.scale);
-        const float bottom = top + static_cast<float>(kPanelHeight * panel.scale);
-        const TextureVertex vertices[] = {{left, top, 0, 1, 0, 0}, {right, top, 0, 1, 1, 0},
-                                          {left, bottom, 0, 1, 0, 1}, {right, bottom, 0, 1, 1, 1}};
+        // Texel-aligned 1:1 quad, centred on the panel bounds.
+        const double centreX = panel.left + kPanelWidth * panel.scale / 2.0;
+        const double centreY = panel.top + kPanelHeight * panel.scale / 2.0;
+        const float left = std::floor(static_cast<float>(centreX - g_page.pixelWidth / 2.0)) - 0.5f;
+        const float top = std::floor(static_cast<float>(centreY - g_page.pixelHeight / 2.0)) - 0.5f;
+        const float right = left + g_page.pixelWidth;
+        const float bottom = top + g_page.pixelHeight;
+        const float u = static_cast<float>(g_page.pixelWidth) / g_page.textureWidth;
+        const float v = static_cast<float>(g_page.pixelHeight) / g_page.textureHeight;
+        const TextureVertex vertices[] = {{left, top, 0, 1, 0, 0}, {right, top, 0, 1, u, 0},
+                                          {left, bottom, 0, 1, 0, v}, {right, bottom, 0, 1, u, v}};
         setTexture(device, 0, g_page.texture);
         setVertex(device, kTransformed | kOneUV);
         drawn = SUCCEEDED(draw(device, kTriangleStrip, 2, vertices, sizeof(TextureVertex)));
@@ -428,7 +670,7 @@ bool DrawPage(void* device, unsigned width, unsigned height, const PanelBounds& 
             const float x = static_cast<float>(g_page.cursorX);
             const float y = static_cast<float>(g_page.cursorY);
             const float size = static_cast<float>(16 * panel.scale);
-            constexpr DWORD white = 0xffebf3fa;
+            constexpr DWORD white = 0xffececee;
             const ColorVertex marker[] = {{x, y, 0, 1, white}, {x + size * 0.7f, y + size * 0.7f, 0, 1, white},
                                           {x, y + size, 0, 1, white}};
             setTexture(device, 0, nullptr);
@@ -491,10 +733,43 @@ void Close(const FixContext& context) {
     context.log("settings: page closed");
 }
 
+void ApplyFov(const FixContext& context, int percent) {
+    SetFovPercent(percent);
+    wchar_t value[16];
+    swprintf_s(value, L"%d", GetFovPercent());
+    const bool saved = WritePrivateProfileStringW(L"settings", L"FovPercent", value, context.iniPath) != FALSE;
+    if (!saved) g_page.status = L"Applied for this session. The settings file could not be saved.";
+    context.log("settings: field of view %d%% (%s)", GetFovPercent(), saved ? "saved" : "session only");
+    g_page.dirty = true;
+}
+
+void ApplyGameIni(const FixContext& context, const char* reason) {
+    g_page.status = WriteGameIni(context, reason) ? L"Saved. Restart the game to apply."
+                                                   : L"HitmanContracts.ini could not be updated.";
+    g_page.dirty = true;
+}
+
 void Change(const FixContext& context, int row, int direction) {
     switch (row) {
+        case ScreenResolution: {
+            const int count = static_cast<int>(g_game.resolutions.size());
+            if (!count) return;
+            g_game.resolution = (g_game.resolution + direction + count) % count;
+            g_game.resolutionChanged = true;
+            ApplyGameIni(context, "resolution changed");
+            break;
+        }
+        case DisplayMode:
+            g_game.windowed = !g_game.windowed;
+            g_game.modeChanged = true;
+            ApplyGameIni(context, "display mode changed");
+            break;
+        case FieldOfView: ApplyFov(context, GetFovPercent() + direction * kFovStep); break;
         case FrameLimit: ApplyFps(context, StepFps(GetFrameLimit(), direction)); break;
-        case Defaults: ApplyFps(context, 0); break;
+        case Defaults:
+            ApplyFov(context, kFovDefault);
+            ApplyFps(context, 0);
+            break;
         case ClosePanel: Close(context); break;
     }
 }
@@ -521,7 +796,7 @@ void BeforePresent(const FixContext& context, void* device, HWND window, unsigne
         return;
     }
 
-    const double scale = std::min(width / 620.0, height / 465.0);
+    const double scale = std::min(width / 620.0, height / 540.0);
     const PanelBounds panel{(width - kPanelWidth * scale) / 2.0, (height - kPanelHeight * scale) / 2.0, scale};
     if (capture == Capture::Closed && (pressed & Toggle)) {
         g_mouseX.exchange(0);
@@ -530,19 +805,24 @@ void BeforePresent(const FixContext& context, void* device, HWND window, unsigne
         g_page.cursorX = panel.left + 32 * scale;
         g_page.cursorY = panel.top + (kRowsTop + kRowHeight / 2) * scale;
         g_page.mouseSeen = false;
-        g_page.selected = FrameLimit;
+        g_page.selected = ScreenResolution;
         g_page.status = L"";
         g_capture.store(Capture::Open, std::memory_order_relaxed);
         context.log("settings: page opened");
     }
     if (g_capture.load(std::memory_order_relaxed) != Capture::Open) return;
 
+    if (g_page.width != width || g_page.height != height) {
+        g_page.width = width;
+        g_page.height = height;
+        g_page.dirty = true;
+    }
     const int selected = g_page.selected;
     if (pressed & Up) g_page.selected = (g_page.selected + RowCount - 1) % RowCount;
     if (pressed & Down) g_page.selected = (g_page.selected + 1) % RowCount;
-    if (g_page.selected == FrameLimit) {
-        if (pressed & Left) Change(context, FrameLimit, -1);
-        if (pressed & Right) Change(context, FrameLimit, 1);
+    if (HasValue(g_page.selected)) {
+        if (pressed & Left) Change(context, g_page.selected, -1);
+        if (pressed & Right) Change(context, g_page.selected, 1);
     }
     if (pressed & Activate) Change(context, g_page.selected, 1);
     if (g_capture.load(std::memory_order_relaxed) != Capture::Open) return;
@@ -557,9 +837,9 @@ void BeforePresent(const FixContext& context, void* device, HWND window, unsigne
         const RECT rect = RowBounds(row);
         if (!g_page.mouseSeen || x < rect.left || x >= rect.right || y < rect.top || y >= rect.bottom) continue;
         if (dx || dy) g_page.selected = row;
-        if (pressed & (MouseLeft | MouseRight))
-            Change(context, row, ((pressed & MouseRight) || (row == FrameLimit && x >= 294 && x < 384)) ? -1 : 1);
-        if (row == FrameLimit && wheel) Change(context, row, wheel > 0 ? 1 : -1);
+        const bool back = (pressed & MouseRight) || (HasValue(row) && x >= kValueLeft && x < kValueMiddle);
+        if (pressed & (MouseLeft | MouseRight)) Change(context, row, back ? -1 : 1);
+        if (HasValue(row) && wheel) Change(context, row, wheel > 0 ? 1 : -1);
         break;
     }
     if (g_page.selected != selected) g_page.dirty = true;
@@ -569,8 +849,15 @@ void BeforePresent(const FixContext& context, void* device, HWND window, unsigne
     }
 }
 
+bool Initialize(const FixContext& context) {
+    LoadGameSettings(context);
+    return true;
+}
+
+void Detach(const FixContext& context) { WriteGameIni(context, "exit"); }
+
 }  // namespace
 
-const Fix kSettingsFix = {L"settings", nullptr, nullptr, SetupInput, BeforePresent, ReleasePage};
+const Fix kSettingsFix = {L"settings", Initialize, nullptr, SetupInput, BeforePresent, ReleasePage, nullptr, Detach};
 
 }  // namespace contracts

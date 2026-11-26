@@ -1,5 +1,6 @@
 #include <cstdarg>
 #include <cstdio>
+#include <cstring>
 #include <cwchar>
 #include <intrin.h>
 #include <share.h>
@@ -22,7 +23,12 @@ wchar_t g_iniPath[MAX_PATH]{};
 wchar_t g_logPath[MAX_PATH]{};
 std::vector<const contracts::Fix*> g_activeFixes;
 bool g_hookPresent = false;
+bool g_hookProjection = false;
 int64_t g_frequency = 0;
+HMODULE g_self = nullptr;
+void* g_exceptionHandler = nullptr;
+volatile LONG g_exceptionsLogged = 0;
+constexpr LONG kMaxExceptionLines = 24;
 
 void Log(const char* format, ...) {
     if (!g_logLevel) return;
@@ -40,6 +46,90 @@ void Log(const char* format, ...) {
 }
 
 const contracts::FixContext g_context{g_iniPath, Log};
+
+void DescribeCaller(void* address, char (&description)[64]) {
+    HMODULE owner = nullptr;
+    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                            reinterpret_cast<LPCWSTR>(address), &owner)) {
+        sprintf_s(description, "%p", address);
+        return;
+    }
+    const auto rva = reinterpret_cast<uintptr_t>(address) - reinterpret_cast<uintptr_t>(owner);
+    if (owner == GetModuleHandleW(nullptr)) {
+        sprintf_s(description, "exe+0x%zx", static_cast<size_t>(rva));
+        return;
+    }
+    wchar_t path[MAX_PATH]{};
+    const DWORD length = GetModuleFileNameW(owner, path, MAX_PATH);
+    const wchar_t* name = length ? wcsrchr(path, L'\\') : nullptr;
+    sprintf_s(description, "%ls+0x%zx", name ? name + 1 : L"?", static_cast<size_t>(rva));
+}
+
+// Windows application-compatibility shims (apphelp.dll, Ac*.dll) can interpose on d3d8.dll calls.
+bool IsShimOrSelf(void* address) {
+    HMODULE owner = nullptr;
+    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                            reinterpret_cast<LPCWSTR>(address), &owner)) return false;
+    if (owner == g_self) return true;
+    wchar_t path[MAX_PATH]{};
+    const DWORD length = GetModuleFileNameW(owner, path, MAX_PATH);
+    if (!length || length >= MAX_PATH) return false;
+    const wchar_t* slash = wcsrchr(path, L'\\');
+    const wchar_t* name = slash ? slash + 1 : path;
+    return _wcsicmp(name, L"apphelp.dll") == 0 || _wcsnicmp(name, L"Ac", 2) == 0;
+}
+
+// First return address outside the proxy and the shim layer, or the immediate caller.
+void* ResolveCaller(void* immediate) {
+    if (!IsShimOrSelf(immediate)) return immediate;
+    void* frames[8]{};
+    const USHORT count = RtlCaptureStackBackTrace(1, ARRAYSIZE(frames), frames, nullptr);
+    for (USHORT i = 0; i < count; ++i)
+        if (!IsShimOrSelf(frames[i])) return frames[i];
+    return immediate;
+}
+
+bool InSomeModule(uintptr_t value) {
+    HMODULE owner = nullptr;
+    return value >= 0x10000 &&
+           GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                              reinterpret_cast<LPCWSTR>(value), &owner);
+}
+
+// Observes the first exceptions of the process for load-crash diagnosis. Never handles them and never waits for
+// the log lock.
+LONG CALLBACK LogException(EXCEPTION_POINTERS* pointers) {
+    const auto& record = *pointers->ExceptionRecord;
+    const DWORD code = record.ExceptionCode;
+    // Debugger output, thread naming and C++ throws are frequent and benign.
+    if (code == 0x40010006 || code == 0x4001000A || code == 0x406D1388 || code == 0xE06D7363)
+        return EXCEPTION_CONTINUE_SEARCH;
+    if (InterlockedIncrement(&g_exceptionsLogged) > kMaxExceptionLines) return EXCEPTION_CONTINUE_SEARCH;
+    if (!TryAcquireSRWLockExclusive(&g_logLock)) return EXCEPTION_CONTINUE_SEARCH;
+    if (FILE* file = _wfsopen(g_logPath, L"a", _SH_DENYNO)) {
+        char where[64]{};
+        DescribeCaller(record.ExceptionAddress, where);
+        const CONTEXT& registers = *pointers->ContextRecord;
+        fprintf(file, "[%llu] exception 0x%08lx at %s thread %lu esp=0x%08lx info=0x%08lx 0x%08lx\n",
+                GetTickCount64(), code, where, GetCurrentThreadId(), registers.Esp,
+                static_cast<unsigned long>(record.NumberParameters > 0 ? record.ExceptionInformation[0] : 0),
+                static_cast<unsigned long>(record.NumberParameters > 1 ? record.ExceptionInformation[1] : 0));
+        unsigned shown = 0;
+        for (unsigned i = 0; i < 64 && shown < 8; ++i) {
+            uintptr_t value = 0;
+            SIZE_T read = 0;
+            if (!ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void*>(registers.Esp + 4 * i), &value,
+                                   sizeof value, &read) || read != sizeof value) break;
+            if (!InSomeModule(value)) continue;
+            DescribeCaller(reinterpret_cast<void*>(value), where);
+            fprintf(file, "    [esp+0x%03x] %s\n", 4 * i, where);
+            ++shown;
+        }
+        fclose(file);
+    }
+    ReleaseSRWLockExclusive(&g_logLock);
+    return EXCEPTION_CONTINUE_SEARCH;
+}
 
 bool SiblingPath(HMODULE module, const wchar_t* name, wchar_t (&path)[MAX_PATH]) {
     const DWORD size = GetModuleFileNameW(module, path, MAX_PATH);
@@ -65,21 +155,26 @@ BOOL CALLBACK Initialize(PINIT_ONCE, PVOID, PVOID*) {
                             reinterpret_cast<LPCWSTR>(&Initialize), &self) || self == real ||
         !SiblingPath(self, L"contracts-enhanced.ini", g_iniPath) ||
         !SiblingPath(self, L"contracts-enhanced.log", g_logPath)) return TRUE;
+    g_self = self;
 
     g_logLevel = g_context.ReadDigit(L"log", L"Level", 2, 1);
     LARGE_INTEGER frequency{};
     if (g_logLevel == 2 && QueryPerformanceFrequency(&frequency)) g_frequency = frequency.QuadPart;
 
     Log("Contracts Enhanced " CONTRACTS_ENHANCED_VERSION " (D3D8)");
+    if (g_logLevel) g_exceptionHandler = AddVectoredExceptionHandler(0, LogException);
+    const bool settings = g_context.Enabled(L"settings");
     g_activeFixes.reserve(contracts::kFixCount);
     for (size_t i = 0; i < contracts::kFixCount; ++i) {
         const auto* fix = contracts::kFixes[i];
-        const bool enabled = g_context.Enabled(fix->id) ||
-                             (wcscmp(fix->id, L"framelimit") == 0 && g_context.Enabled(L"settings"));
+        // The settings panel drives the frame limiter and the camera lens live.
+        const bool drivenBySettings = wcscmp(fix->id, L"framelimit") == 0 || wcscmp(fix->id, L"aspect") == 0;
+        const bool enabled = g_context.Enabled(fix->id) || (drivenBySettings && settings);
         const bool active = enabled && (!fix->initialize || fix->initialize(g_context));
         if (active) {
             g_activeFixes.push_back(fix);
             g_hookPresent |= fix->onPresent != nullptr || fix->onBeforePresent != nullptr;
+            g_hookProjection |= fix->onProjection != nullptr;
         }
         Log("fix %ls: %s", fix->id, active ? "configured" : "inactive");
     }
@@ -127,6 +222,11 @@ struct RenderThread {
     HWND window = nullptr;
     DWORD backBufferWidth = 0, backBufferHeight = 0;
     d3d8::Viewport viewport{};
+    // The engine skips SetTransform when its cached projection is unchanged (0x5e6780), so a live lens change is
+    // applied by re-submitting the last game projection with the fixes' current settings.
+    bool haveProjection = false;
+    d3d8::Matrix gameProjection{}, submittedProjection{};
+    d3d8::Viewport projectionViewport{};
     int64_t sampledAt = 0;
     unsigned frames = 0;
     struct Projection {
@@ -139,23 +239,13 @@ struct RenderThread {
 
 thread_local RenderThread g_render;
 
-void DescribeCaller(void* address, char (&description)[64]) {
-    HMODULE owner = nullptr;
-    if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                           reinterpret_cast<LPCWSTR>(address), &owner) && owner == GetModuleHandleW(nullptr)) {
-        const auto rva = reinterpret_cast<uintptr_t>(address) - reinterpret_cast<uintptr_t>(owner);
-        sprintf_s(description, "exe+0x%zx", static_cast<size_t>(rva));
-    } else {
-        sprintf_s(description, "%p", address);
-    }
-}
-
 void SetDevice(void* device, const d3d8::PresentParameters& parameters, HWND window) {
     g_render.device = device;
     g_render.window = parameters.hDeviceWindow ? parameters.hDeviceWindow : window;
     g_render.backBufferWidth = parameters.BackBufferWidth;
     g_render.backBufferHeight = parameters.BackBufferHeight;
     g_render.viewport = {0, 0, g_render.backBufferWidth, g_render.backBufferHeight, 0.0f, 1.0f};
+    g_render.haveProjection = false;  // device transforms are reset; the game submits a new projection
     g_render.sampledAt = 0;
     g_render.frames = 0;
     g_render.fullCount = g_render.offscreenCount = 0;
@@ -186,6 +276,8 @@ void SamplePresent() {
     g_render.frames = 0;
 }
 
+void RefreshProjection(void* self);
+
 HRESULT WINAPI Present(void* self, const RECT* source, const RECT* destination, HWND overrideWindow,
                        const RGNDATA* dirty) {
     const HWND window = overrideWindow ? overrideWindow : (g_render.device == self ? g_render.window : nullptr);
@@ -200,6 +292,7 @@ HRESULT WINAPI Present(void* self, const RECT* source, const RECT* destination, 
         for (const auto* fix : g_activeFixes) {
             if (fix->onPresent) fix->onPresent(g_context, self, window);
         }
+        RefreshProjection(self);
         SamplePresent();
     }
     return result;
@@ -223,9 +316,43 @@ HRESULT WINAPI SetViewport(void* self, const d3d8::Viewport* viewport) {
     return result;
 }
 
+// Applies the active projection fixes to a game projection submitted with `viewport`.
+d3d8::Matrix AdjustProjection(const d3d8::Matrix& game, const d3d8::Viewport& viewport) {
+    d3d8::Matrix adjusted = game;
+    for (const auto* fix : g_activeFixes) {
+        if (fix->onProjection)
+            fix->onProjection(adjusted, viewport, g_render.backBufferWidth, g_render.backBufferHeight);
+    }
+    return adjusted;
+}
+
+// After a live settings change, re-submits the game's current projection so the device matches it.
+void RefreshProjection(void* self) {
+    if (!g_hookProjection || g_render.device != self || !g_render.haveProjection) return;
+    const d3d8::Matrix adjusted = AdjustProjection(g_render.gameProjection, g_render.projectionViewport);
+    if (memcmp(&adjusted, &g_render.submittedProjection, sizeof adjusted) == 0) return;
+    if (SUCCEEDED(g_setTransform.original(self, d3d8::kProjection, &adjusted))) {
+        g_render.submittedProjection = adjusted;
+        Log("projection: re-applied after a live lens change (m11=%.6f m22=%.6f)", adjusted.m[0][0],
+            adjusted.m[1][1]);
+    }
+}
+
 HRESULT WINAPI SetTransform(void* self, DWORD state, const d3d8::Matrix* matrix) {
+    d3d8::Matrix adjusted{};
+    const bool track = state == d3d8::kProjection && matrix && g_hookProjection && g_render.device == self;
+    if (track) {
+        g_render.gameProjection = *matrix;
+        g_render.projectionViewport = g_render.viewport;
+        adjusted = AdjustProjection(*matrix, g_render.viewport);
+        matrix = &adjusted;
+    }
     const HRESULT result = g_setTransform.original(self, state, matrix);
-    if (SUCCEEDED(result) && state == d3d8::kProjection && matrix) {
+    if (track) {
+        g_render.haveProjection = SUCCEEDED(result);
+        g_render.submittedProjection = adjusted;
+    }
+    if (SUCCEEDED(result) && state == d3d8::kProjection && matrix && g_logLevel == 2) {
         auto* caller = _ReturnAddress();
         const auto& viewport = g_render.viewport;
         const bool full = viewport.Width == g_render.backBufferWidth && viewport.Height == g_render.backBufferHeight;
@@ -259,11 +386,11 @@ HRESULT WINAPI CreateDevice(void* self, UINT adapter, DWORD type, HWND focus, DW
             SetDevice(device, *parameters, focus);
             if (g_logLevel) LogDevice("CreateDevice returned", *parameters, result, _ReturnAddress());
         }
-        if (g_hookPresent || g_logLevel == 2) {
+        if (g_hookPresent || g_hookProjection || g_logLevel == 2) {
             g_reset.Install(device, d3d8::kReset, Reset, "Reset");
             g_present.Install(device, d3d8::kPresent, Present, "Present");
         }
-        if (g_logLevel == 2) {
+        if (g_logLevel == 2 || g_hookProjection) {
             g_setTransform.Install(device, d3d8::kSetTransform, SetTransform, "SetTransform");
             g_setViewport.Install(device, d3d8::kSetViewport, SetViewport, "SetViewport");
         }
@@ -277,18 +404,35 @@ extern "C" void* WINAPI Direct3DCreate8(UINT sdkVersion) {
     InitOnceExecuteOnce(&g_init, Initialize, nullptr, nullptr);
     if (!g_create) return nullptr;
     void* d3d = g_create(sdkVersion);
-    auto* caller = _ReturnAddress();
+    void* immediate = _ReturnAddress();
+    void* caller = ResolveCaller(immediate);
     if (g_logLevel) {
         char location[64]{};
         DescribeCaller(caller, location);
-        Log("Direct3DCreate8: SDK=%u result=%p caller=%s", sdkVersion, d3d, location);
+        if (caller != immediate) {
+            char via[64]{};
+            DescribeCaller(immediate, via);
+            Log("Direct3DCreate8: SDK=%u result=%p caller=%s via %s", sdkVersion, d3d, location, via);
+        } else {
+            Log("Direct3DCreate8: SDK=%u result=%p caller=%s", sdkVersion, d3d, location);
+        }
     }
     if (d3d) {
         for (const auto* fix : g_activeFixes) {
             if (fix->onDirect3DCreate) fix->onDirect3DCreate(g_context, reinterpret_cast<uintptr_t>(caller));
         }
-        if (g_logLevel || g_hookPresent)
+        if (g_logLevel || g_hookPresent || g_hookProjection)
             g_createDevice.Install(d3d, d3d8::kCreateDevice, CreateDevice, "CreateDevice");
     }
     return d3d;
+}
+
+BOOL WINAPI DllMain(HINSTANCE, DWORD reason, LPVOID reserved) {
+    // A non-null reserved pointer means process exit: the engine has already shut down.
+    if (reason == DLL_PROCESS_DETACH && reserved) {
+        for (const auto* fix : g_activeFixes) {
+            if (fix->onDetach) fix->onDetach(g_context);
+        }
+    }
+    return TRUE;
 }

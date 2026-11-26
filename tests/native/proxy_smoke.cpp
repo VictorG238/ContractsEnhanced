@@ -17,7 +17,7 @@ int wmain(int argc, wchar_t** argv) {
     std::ofstream(log, std::ios::trunc).close();
     std::ofstream(directory / L"contracts-enhanced.ini") <<
         (active ? "[log]\nLevel=2\n[framelimit]\nEnabled=1\nMaxFps=30\n[timer]\nEnabled=1\n"
-                  "[menuscale]\nEnabled=1\nScale=2.25\n"
+                  "[menuscale]\nEnabled=1\nScale=2.25\n[aspect]\nEnabled=1\n"
                 : "[log]\nLevel=0\n[framelimit]\nEnabled=1x\n[timer]\nEnabled=1x\n");
 
     HMODULE module = LoadLibraryW(dll.c_str());
@@ -34,8 +34,8 @@ int wmain(int argc, wchar_t** argv) {
     if (FAILED(d3d8::MethodAt<d3d8::GetAdapterDisplayMode>(d3d, d3d8::kGetAdapterDisplayMode)(d3d, 0, &mode)))
         return 1;
     d3d8::PresentParameters parameters{};
-    parameters.BackBufferWidth = 256;
-    parameters.BackBufferHeight = 192;
+    parameters.BackBufferWidth = 320;
+    parameters.BackBufferHeight = 180;
     parameters.BackBufferFormat = mode.Format;
     parameters.BackBufferCount = 1;
     parameters.SwapEffect = 1;  // D3DSWAPEFFECT_DISCARD
@@ -49,13 +49,21 @@ int wmain(int argc, wchar_t** argv) {
         return result == static_cast<HRESULT>(0x8876086aL) ? 77 : 1;  // D3DERR_NOTAVAILABLE
     }
 
-    d3d8::Viewport viewport{0, 0, 256, 192, 0.0f, 1.0f};
+    d3d8::Viewport viewport{0, 0, 320, 180, 0.0f, 1.0f};
     d3d8::Matrix projection{};
     projection.m[0][0] = 1.5f;
     projection.m[1][1] = 2.0f;
     projection.m[2][2] = projection.m[3][3] = 1.0f;
     if (FAILED(d3d8::MethodAt<d3d8::SetViewport>(device, d3d8::kSetViewport)(device, &viewport)) ||
         FAILED(d3d8::MethodAt<d3d8::SetTransform>(device, d3d8::kSetTransform)(device, d3d8::kProjection,
+                                                                           &projection))) return 1;
+    // The 70-degree gameplay lens on a 16:9 back buffer. The aspect fix submits m22 = m11 * 320 / 180.
+    projection.m[0][0] = 1.428148f;
+    projection.m[1][1] = 1.904197f;
+    projection.m[2][3] = 1.0f;
+    projection.m[3][3] = 0.0f;
+    projection.m[3][2] = -0.1f;
+    if (FAILED(d3d8::MethodAt<d3d8::SetTransform>(device, d3d8::kSetTransform)(device, d3d8::kProjection,
                                                                            &projection))) return 1;
     parameters.BackBufferWidth = 240;
     parameters.BackBufferHeight = 180;
@@ -76,8 +84,10 @@ int wmain(int argc, wchar_t** argv) {
     const std::string diagnostics((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
     std::printf("%d frames in %llu ms\n", count, elapsed);
     if (!active) return diagnostics.empty() ? 0 : 1;
-    return elapsed >= 920 && diagnostics.find("CreateDevice returned: 256x192") != std::string::npos &&
-                   diagnostics.find("Projection: viewport=256x192 m11=1.500000 m22=2.000000") != std::string::npos &&
+    return elapsed >= 920 && diagnostics.find("CreateDevice returned: 320x180") != std::string::npos &&
+                   diagnostics.find("Projection: viewport=320x180 m11=1.500000 m22=2.000000") != std::string::npos &&
+                   diagnostics.find("Projection: viewport=320x180 m11=1.428148 m22=2.538930") != std::string::npos &&
+                   diagnostics.find("aspect: proportion correction enabled") != std::string::npos &&
                    diagnostics.find("menuscale: legacy setting ignored; using the native main-menu projection") !=
                        std::string::npos &&
                    diagnostics.find("Reset: 240x180") != std::string::npos &&

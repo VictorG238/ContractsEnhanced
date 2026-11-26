@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(ContractsEnhanced VERSION 0.2.1 LANGUAGES CXX)
+project(ContractsEnhanced VERSION 0.3.0 LANGUAGES CXX)
 
 if(NOT WIN32 OR NOT MSVC OR NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
   message(FATAL_ERROR "Contracts Enhanced requires the MSVC Win32 (x86) toolchain")
@@ -8,11 +8,11 @@ endif()
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-add_compile_options(/W4 /permissive-)
+add_compile_options(/W4 /permissive- /utf-8)
 
-add_library(contracts_fixes STATIC src/fixes/registry.cpp src/fixes/framelimit.cpp src/fixes/menuscale.cpp
-            src/fixes/settings.cpp src/fixes/timer.cpp
-            src/common/timer_patch.cpp src/common/game_build.cpp)
+add_library(contracts_fixes STATIC src/fixes/registry.cpp src/fixes/framelimit.cpp src/fixes/aspect.cpp
+            src/fixes/menuscale.cpp src/fixes/settings.cpp src/fixes/timer.cpp
+            src/common/game_ini.cpp src/common/timer_patch.cpp src/common/game_build.cpp)
 target_compile_definitions(contracts_fixes PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
 target_link_libraries(contracts_fixes PUBLIC user32 gdi32 bcrypt)
 
@@ -25,6 +25,11 @@ enable_testing()
 add_executable(fixes_test tests/native/fixes_test.cpp)
 target_link_libraries(fixes_test PRIVATE contracts_fixes)
 add_test(NAME fixes_test COMMAND fixes_test)
+
+add_executable(settings_test tests/native/settings_test.cpp)
+target_compile_definitions(settings_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+target_link_libraries(settings_test PRIVATE contracts_fixes)
+add_test(NAME settings_test COMMAND settings_test)
 
 add_executable(timer_test tests/native/timer_test.cpp)
 target_link_libraries(timer_test PRIVATE contracts_fixes)
