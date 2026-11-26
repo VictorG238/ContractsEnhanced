@@ -2,6 +2,7 @@
 
 ## 0.3.0
 
+- Turn on the game clock fix (`timer`) by default in the shipped INI and the installer. Without it, game time runs slower above 60 FPS: 0.9375 game seconds per second at 240 FPS, 0.703 at 360, and nearly stopped above 1024. With it, the engine clocks hold real time from 60 to about 1500 FPS.
 - Add resolution, display mode and field of view to the F10 panel, with a help line for the selected row. Resolution and display mode are written to `HitmanContracts.ini` and apply after a restart. The original lines are kept in `[original]` of `contracts-enhanced.ini`.
 - Add the experimental `aspect` fix, off by default. On screens wider than 4:3 it draws the 3D view in the screen's proportions instead of stretching the 4:3 lens. It keeps the original horizontal angle, because the engine skips geometry outside its own 70-degree view: a widening Hor+ build showed missing scenery in the game. The installer offers it unchecked. The development `[horplus]` setting is no longer read.
 - Both apply only to the 70-degree gameplay camera, so the main menu and its 3D logo keep their framing.

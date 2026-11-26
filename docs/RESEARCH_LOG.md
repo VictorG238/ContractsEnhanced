@@ -57,3 +57,20 @@ Run the same 21-second mission sample as EXP-001 with `[timer] Enabled=1` and co
 Not ported: the reference's `keyhole` and `axebreak` fixes, which target Silent Assassin behavior and missions. Contracts already implements native keyhole mouse steering and a full-height mode-3 viewport. The reference's `resolution` patch is unnecessary on this build. `hdfonts` and UI-only menu scaling remain `OPEN` research.
 
 `CONFIRMED` in the tester's next 1920×1080 screenshots: correcting every stock lens cut off the main menu's 3D HITMAN logo. The saved fullscreen logs show the main menu's cameras using the same 4:3 lens at other angles, and the gameplay camera alone at 70 degrees (`m11=1.428148`). The `aspect` fix and the field of view now target only that camera. The tester also asked for the F10 panel to follow the Contracts menus rather than Silent Assassin's red and black, and reported cramped text. The panel now uses slate-blue surfaces, silver rules and small-caps labels. An offline render of the panel bitmap was checked before installing.
+
+## EXP-004 · Frame rate and clock matrix for 0.3.0
+
+`CONFIRMED` on the hash-matched executable in the isolated copy, first mission (`C00-1\C00-1_MAIN.gms`), proxy at log level 2, 30-second clock samples at 50 ms after an 18-second load. Rates are game seconds per wall second from `[g_pSysInterface+0x28]`, five-second windows. Raw samples are `samples/local/clock-030-*.txt` with logs `run-030-*.log`.
+
+| Mode | Present rate | `timer` off | `timer` on | Predicted off `fps × trunc(1024 / fps) / 1024` |
+|---|---:|---:|---:|---:|
+| 1280×720 window, cap 60 | 60.00 | 0.979–0.990 | 0.999–1.0005 | 0.996 |
+| 1280×720 window, cap 144 | 143.6–144.1 | 0.977–0.982 | 0.999–1.0005 | 0.984 |
+| 1920×1080 fullscreen, cap 240 | 240.00 | 0.937–0.938 | 0.9996–1.0008 | 0.9375 |
+| 1920×1080 fullscreen, cap 360 | 360.01 | 0.703–0.704 | — | 0.703 |
+| 1920×1080 fullscreen, uncapped | 990–1490 | 0.0096–0.545 | 0.9998–1.0002 | 0 above 1024 |
+
+- The frame limiter held every fixed cap to two decimals. In a window, presentation never exceeded the 144 Hz monitor, so caps of 240 and unlimited behaved as 144. Fullscreen reached about 1500 FPS uncapped.
+- The unfixed clock follows the truncation model at fixed caps. Above 1024 FPS it nearly stops, the same failure the reference saw in Hitman 2. With `timer` the clock stayed within ±0.1% from 60 to about 1500 FPS.
+- `CONFIRMED` runtime: `[sys+0x38]` and `[sys+0x14]` track the main clock within one tick uncapped with `timer` on, so they derive from it. A static survey found 26 sites reading a `+0x2c` float, multiplying by 1024 and calling `_ftol`. Those sampled convert durations or absolute times compared against `[sys+0x38]`, losing under 1 ms once rather than per frame. `OPEN`: animation, physics, NPC and cutscene behavior at high frame rates, which need visual checks.
+- One 144 FPS run without `timer` stayed paused (clock constant) and was repeated; the game pauses without focus.
