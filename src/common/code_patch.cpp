@@ -53,7 +53,9 @@ const char* ThreadFreeze::Suspend(DWORD id, uintptr_t begin, uintptr_t end) {
     return nullptr;
 }
 
-const char* WriteJump(uint8_t* site, const uint8_t* expected, size_t length, const void* target) {
+namespace {
+// `opcode` rel32 to `target` at `site`, padded with NOPs to `length`; see WriteJump.
+const char* WriteBranch(uint8_t* site, const uint8_t* expected, size_t length, const void* target, uint8_t opcode) {
     constexpr size_t kJump = 5;
     if (length < kJump || length > 16) return "unsupported patch length";
     const auto begin = reinterpret_cast<uintptr_t>(site);
@@ -67,7 +69,7 @@ const char* WriteJump(uint8_t* site, const uint8_t* expected, size_t length, con
         return "patch site is outside the executable code";
 
     uint8_t replacement[16];
-    replacement[0] = 0xe9;
+    replacement[0] = opcode;
     const auto relative = static_cast<int32_t>(reinterpret_cast<uintptr_t>(target) - (begin + kJump));
     std::memcpy(replacement + 1, &relative, sizeof relative);
     std::memset(replacement + kJump, 0x90, length - kJump);
@@ -86,5 +88,14 @@ const char* WriteJump(uint8_t* site, const uint8_t* expected, size_t length, con
     if (!written) return "patch write could not be verified; restored";
     return restored ? nullptr : "patched, but the code protection could not be restored";
 }
+}  // namespace
 
+const char* WriteJump(uint8_t* site, const uint8_t* expected, size_t length, const void* target) {
+    return WriteBranch(site, expected, length, target, 0xe9);
+}
+
+const char* WriteCall(uint8_t* site, const uint8_t* expected, const void* target) {
+    if (expected[0] != 0xe8) return "expected bytes are not a call rel32";
+    return WriteBranch(site, expected, 5, target, 0xe8);
+}
 }  // namespace contracts

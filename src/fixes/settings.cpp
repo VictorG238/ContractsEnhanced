@@ -259,8 +259,8 @@ constexpr const wchar_t* kRowLabels[] = {L"Resolution", L"Display mode", L"Field
 constexpr const wchar_t* kRowHelp[] = {
     L"Screen resolution written to HitmanContracts.ini. Takes effect after restarting the game.",
     L"Fullscreen or windowed, written to HitmanContracts.ini. Takes effect after restarting the game.",
-    L"Gameplay camera in missions; menus keep theirs. 100% is the original 70 degrees. With widescreen "
-    L"proportions, about 135% keeps the original vertical view. Applies immediately.",
+    L"Gameplay camera in missions; menus keep theirs. 100% is the game's own horizontal angle, unstretched when "
+    L"widescreen proportions are on; higher values show more at the sides. Applies immediately.",
     L"Caps the frame rate. Default: monitor refresh. Unlimited is not recommended: some game timing still "
     L"depends on the frame rate.",
     L"Field of view 100% and frame rate limit at monitor refresh. Resolution and display mode stay as they are.",
@@ -457,6 +457,97 @@ int CapBaseline(HDC dc, HFONT font, int top, int bottom) {
     return top + (bottom - top + capHeight) / 2;
 }
 
+// A top-down 32-bit GDI bitmap to paint into.
+class Canvas {
+public:
+    Canvas(int width, int height) : width_(width), height_(height) {
+        dc_ = CreateCompatibleDC(nullptr);
+        if (!dc_) return;
+        BITMAPINFO info{};
+        info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+        info.bmiHeader.biWidth = width;
+        info.bmiHeader.biHeight = -height;
+        info.bmiHeader.biPlanes = 1;
+        info.bmiHeader.biBitCount = 32;
+        void* bits = nullptr;
+        bitmap_ = CreateDIBSection(dc_, &info, DIB_RGB_COLORS, &bits, nullptr, 0);
+        if (bitmap_ && bits) {
+            pixels_ = static_cast<const uint32_t*>(bits);
+            oldBitmap_ = SelectObject(dc_, bitmap_);
+        }
+    }
+    ~Canvas() {
+        if (oldBitmap_) SelectObject(dc_, oldBitmap_);
+        if (bitmap_) DeleteObject(bitmap_);
+        if (dc_) DeleteDC(dc_);
+    }
+    Canvas(const Canvas&) = delete;
+    Canvas& operator=(const Canvas&) = delete;
+    bool ok() const { return pixels_ != nullptr; }
+    HDC dc() const { return dc_; }
+
+    // Copies the painting into the top-left of a managed A8R8G8B8 texture with one alpha; the rest is transparent.
+    bool Upload(void* texture, int textureWidth, int textureHeight, uint32_t alpha) const {
+        GdiFlush();
+        LockedRect lock{};
+        auto unlock = d3d8::MethodAt<DeviceWordFn>(texture, kUnlockRect);
+        bool uploaded = false;
+        if (SUCCEEDED(d3d8::MethodAt<LockRectFn>(texture, kLockRect)(texture, 0, &lock, nullptr, 0))) {
+            if (lock.bits && lock.pitch >= textureWidth * static_cast<int>(sizeof(uint32_t))) {
+                for (int y = 0; y < textureHeight; ++y) {
+                    auto* target = reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(lock.bits) + y * lock.pitch);
+                    for (int x = 0; x < textureWidth; ++x)
+                        target[x] = y < height_ && x < width_ ? alpha << 24 | (pixels_[y * width_ + x] & 0xffffffu) : 0;
+                }
+                uploaded = true;
+            }
+            uploaded = SUCCEEDED(unlock(texture, 0)) && uploaded;
+        }
+        return uploaded;
+    }
+
+    // For text painted in grey levels on black: the grey level becomes the alpha of `color`, over a black drop shadow
+    // of the same coverage offset by `shadow` pixels at `shadowAlpha` (0..1). The rest is transparent.
+    bool UploadText(void* texture, int textureWidth, int textureHeight, COLORREF color, int shadow,
+                    double shadowAlpha) const {
+        GdiFlush();
+        const auto coverage = [this](int x, int y) {
+            if (x < 0 || y < 0 || x >= width_ || y >= height_) return 0.0;
+            const uint32_t p = pixels_[y * width_ + x];
+            return std::max({p & 0xffu, p >> 8 & 0xffu, p >> 16 & 0xffu}) / 255.0;
+        };
+        LockedRect lock{};
+        auto unlock = d3d8::MethodAt<DeviceWordFn>(texture, kUnlockRect);
+        bool uploaded = false;
+        if (SUCCEEDED(d3d8::MethodAt<LockRectFn>(texture, kLockRect)(texture, 0, &lock, nullptr, 0))) {
+            if (lock.bits && lock.pitch >= textureWidth * static_cast<int>(sizeof(uint32_t))) {
+                for (int y = 0; y < textureHeight; ++y) {
+                    auto* target = reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(lock.bits) + y * lock.pitch);
+                    for (int x = 0; x < textureWidth; ++x) {
+                        const double text = coverage(x, y);
+                        const double dark = std::min(1.0, coverage(x - shadow, y - shadow) * 1.6) * shadowAlpha;
+                        const double alpha = text + dark * (1.0 - text);
+                        const double light = alpha > 0.0 ? text / alpha : 0.0;  // the shadow part is black
+                        const auto channel = [light](int value) { return static_cast<uint32_t>(value * light + 0.5); };
+                        target[x] = static_cast<uint32_t>(alpha * 255.0 + 0.5) << 24 | channel(GetRValue(color)) << 16 |
+                                    channel(GetGValue(color)) << 8 | channel(GetBValue(color));
+                    }
+                }
+                uploaded = true;
+            }
+            uploaded = SUCCEEDED(unlock(texture, 0)) && uploaded;
+        }
+        return uploaded;
+    }
+
+private:
+    int width_, height_;
+    HDC dc_ = nullptr;
+    HBITMAP bitmap_ = nullptr;
+    HGDIOBJ oldBitmap_ = nullptr;
+    const uint32_t* pixels_ = nullptr;
+};
+
 bool PaintPage() {
     const double s = g_page.scale;
     const int width = g_page.pixelWidth, height = g_page.pixelHeight;
@@ -464,23 +555,9 @@ bool PaintPage() {
         return RECT{static_cast<LONG>(r.left * s + 0.5), static_cast<LONG>(r.top * s + 0.5),
                     static_cast<LONG>(r.right * s + 0.5), static_cast<LONG>(r.bottom * s + 0.5)};
     };
-    void* pixels = nullptr;
-    HDC dc = CreateCompatibleDC(nullptr);
-    if (!dc) return false;
-    BITMAPINFO info{};
-    info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-    info.bmiHeader.biWidth = width;
-    info.bmiHeader.biHeight = -height;
-    info.bmiHeader.biPlanes = 1;
-    info.bmiHeader.biBitCount = 32;
-    HBITMAP bitmap = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &pixels, nullptr, 0);
-    if (!bitmap || !pixels) {
-        if (bitmap) DeleteObject(bitmap);
-        DeleteDC(dc);
-        return false;
-    }
-
-    HGDIOBJ oldBitmap = SelectObject(dc, bitmap);
+    Canvas canvas(width, height);
+    if (!canvas.ok()) return false;
+    HDC dc = canvas.dc();
     HFONT title = Font(22 * s, FW_NORMAL, L"Times New Roman");
     HFONT large = Font(17 * s, FW_NORMAL, L"Tahoma");
     HFONT small = Font(13 * s, FW_NORMAL, L"Tahoma");
@@ -566,29 +643,7 @@ bool PaintPage() {
     SelectObject(dc, oldFont);
     for (HFONT font : {title, large, small, help})
         if (font) DeleteObject(font);
-    GdiFlush();
-
-    LockedRect lock{};
-    auto* texture = g_page.texture;
-    auto unlock = d3d8::MethodAt<DeviceWordFn>(texture, kUnlockRect);
-    bool uploaded = false;
-    if (SUCCEEDED(d3d8::MethodAt<LockRectFn>(texture, kLockRect)(texture, 0, &lock, nullptr, 0))) {
-        if (lock.bits && lock.pitch >= g_page.textureWidth * static_cast<int>(sizeof(uint32_t))) {
-            const auto* source = static_cast<const uint32_t*>(pixels);
-            for (int y = 0; y < g_page.textureHeight; ++y) {
-                auto* target = reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(lock.bits) + y * lock.pitch);
-                for (int x = 0; x < g_page.textureWidth; ++x) {
-                    target[x] = y < height && x < width ? 0xf4000000u | (source[y * width + x] & 0xffffffu) : 0;
-                }
-            }
-            uploaded = true;
-        }
-        uploaded = SUCCEEDED(unlock(texture, 0)) && uploaded;
-    }
-    SelectObject(dc, oldBitmap);
-    DeleteObject(bitmap);
-    DeleteDC(dc);
-    return uploaded;
+    return canvas.Upload(g_page.texture, g_page.textureWidth, g_page.textureHeight, 0xf4);
 }
 
 struct PanelBounds {
@@ -599,6 +654,60 @@ int PowerOfTwo(int value) {
     int result = 1;
     while (result < value) result <<= 1;
     return result;
+}
+
+// Draws over the finished frame: saves every device state, sets a plain alpha-blended 2D pipeline on the full back
+// buffer, runs `draw` inside an own scene, then restores the state and the proxy's tracked viewport.
+template <typename Draw>
+bool DrawOverlay(void* device, unsigned width, unsigned height, Draw draw) {
+    d3d8::Viewport previousViewport{};
+    if (FAILED(d3d8::MethodAt<GetViewportFn>(device, kGetViewport)(device, &previousViewport))) return false;
+    DWORD block;
+    if (FAILED(d3d8::MethodAt<StateBlockFn>(device, kCreateStateBlock)(device, kAllState, &block))) return false;
+    bool drawn = false;
+    if (SUCCEEDED(d3d8::MethodAt<DeviceFn>(device, kBeginScene)(device))) {
+        const d3d8::Viewport viewport{0, 0, width, height, 0.0f, 1.0f};
+        const auto setRender = d3d8::MethodAt<RenderStateFn>(device, kSetRenderState);
+        const auto setStage = d3d8::MethodAt<StageStateFn>(device, kSetStageState);
+        d3d8::MethodAt<d3d8::SetViewport>(device, d3d8::kSetViewport)(device, &viewport);
+        d3d8::MethodAt<DeviceWordFn>(device, kSetPixelShader)(device, 0);
+
+        constexpr DWORD render[][2] = {
+            {7, 0}, {8, 3}, {14, 0}, {15, 0}, {19, 5}, {20, 6}, {22, 1},
+            {27, 1}, {28, 0}, {52, 0}, {137, 0}, {168, 15}, {171, 1},
+        };
+        constexpr DWORD stages[][2] = {
+            {1, 2}, {2, 2}, {4, 2}, {5, 2}, {11, 0}, {13, 3},
+            {14, 3}, {16, 2}, {17, 2}, {18, 0}, {24, 0},
+        };
+        for (const auto& setting : render) setRender(device, setting[0], setting[1]);
+        for (const auto& setting : stages) setStage(device, 0, setting[0], setting[1]);
+        setStage(device, 1, 1, 1);  // Disable color and alpha in the second texture stage.
+        setStage(device, 1, 4, 1);
+        drawn = draw();
+        d3d8::MethodAt<DeviceFn>(device, kEndScene)(device);
+    }
+    const HRESULT restored = d3d8::MethodAt<DeviceWordFn>(device, kApplyStateBlock)(device, block);
+    // Restore the proxy's tracked viewport as well as the device's state-block values.
+    const HRESULT viewportRestored = d3d8::MethodAt<d3d8::SetViewport>(device, d3d8::kSetViewport)(device,
+                                                                                                &previousViewport);
+    d3d8::MethodAt<DeviceWordFn>(device, kDeleteStateBlock)(device, block);
+    return drawn && SUCCEEDED(restored) && SUCCEEDED(viewportRestored);
+}
+
+// Texel-aligned 1:1 quad of the top-left `width` x `height` of `texture`, its top-left corner at screen pixel
+// (left, top). Inside DrawOverlay.
+bool DrawTexturedQuad(void* device, void* texture, float left, float top, int width, int height, int textureWidth,
+                      int textureHeight) {
+    struct TextureVertex { float x, y, z, rhw, u, v; };
+    const float x0 = left - 0.5f, y0 = top - 0.5f, x1 = x0 + width, y1 = y0 + height;
+    const float u = static_cast<float>(width) / textureWidth, v = static_cast<float>(height) / textureHeight;
+    const TextureVertex vertices[] = {{x0, y0, 0, 1, 0, 0}, {x1, y0, 0, 1, u, 0}, {x0, y1, 0, 1, 0, v},
+                                      {x1, y1, 0, 1, u, v}};
+    d3d8::MethodAt<SetTextureFn>(device, kSetTexture)(device, 0, texture);
+    d3d8::MethodAt<DeviceWordFn>(device, kSetVertexShader)(device, kTransformed | kOneUV);
+    return SUCCEEDED(d3d8::MethodAt<DrawPrimitiveFn>(device, kDrawPrimitiveUP)(device, kTriangleStrip, 2, vertices,
+                                                                                sizeof(TextureVertex)));
 }
 
 bool DrawPage(void* device, unsigned width, unsigned height, const PanelBounds& panel) {
@@ -626,49 +735,14 @@ bool DrawPage(void* device, unsigned width, unsigned height, const PanelBounds& 
         g_page.dirty = false;
     }
 
-    d3d8::Viewport previousViewport{};
-    if (FAILED(d3d8::MethodAt<GetViewportFn>(device, kGetViewport)(device, &previousViewport))) return false;
-    DWORD block;
-    if (FAILED(d3d8::MethodAt<StateBlockFn>(device, kCreateStateBlock)(device, kAllState, &block))) return false;
-    bool drawn = false;
-    if (SUCCEEDED(d3d8::MethodAt<DeviceFn>(device, kBeginScene)(device))) {
-        const d3d8::Viewport viewport{0, 0, width, height, 0.0f, 1.0f};
-        const auto setRender = d3d8::MethodAt<RenderStateFn>(device, kSetRenderState);
-        const auto setStage = d3d8::MethodAt<StageStateFn>(device, kSetStageState);
-        const auto setTexture = d3d8::MethodAt<SetTextureFn>(device, kSetTexture);
-        const auto setVertex = d3d8::MethodAt<DeviceWordFn>(device, kSetVertexShader);
-        const auto draw = d3d8::MethodAt<DrawPrimitiveFn>(device, kDrawPrimitiveUP);
-        d3d8::MethodAt<d3d8::SetViewport>(device, d3d8::kSetViewport)(device, &viewport);
-        d3d8::MethodAt<DeviceWordFn>(device, kSetPixelShader)(device, 0);
-
-        constexpr DWORD render[][2] = {
-            {7, 0}, {8, 3}, {14, 0}, {15, 0}, {19, 5}, {20, 6}, {22, 1},
-            {27, 1}, {28, 0}, {52, 0}, {137, 0}, {168, 15}, {171, 1},
-        };
-        constexpr DWORD stages[][2] = {
-            {1, 2}, {2, 2}, {4, 2}, {5, 2}, {11, 0}, {13, 3},
-            {14, 3}, {16, 2}, {17, 2}, {18, 0}, {24, 0},
-        };
-        for (const auto& setting : render) setRender(device, setting[0], setting[1]);
-        for (const auto& setting : stages) setStage(device, 0, setting[0], setting[1]);
-        setStage(device, 1, 1, 1);  // Disable color and alpha in the second texture stage.
-        setStage(device, 1, 4, 1);
-
-        struct TextureVertex { float x, y, z, rhw, u, v; };
-        // Texel-aligned 1:1 quad, centred on the panel bounds.
-        const double centreX = panel.left + kPanelWidth * panel.scale / 2.0;
-        const double centreY = panel.top + kPanelHeight * panel.scale / 2.0;
-        const float left = std::floor(static_cast<float>(centreX - g_page.pixelWidth / 2.0)) - 0.5f;
-        const float top = std::floor(static_cast<float>(centreY - g_page.pixelHeight / 2.0)) - 0.5f;
-        const float right = left + g_page.pixelWidth;
-        const float bottom = top + g_page.pixelHeight;
-        const float u = static_cast<float>(g_page.pixelWidth) / g_page.textureWidth;
-        const float v = static_cast<float>(g_page.pixelHeight) / g_page.textureHeight;
-        const TextureVertex vertices[] = {{left, top, 0, 1, 0, 0}, {right, top, 0, 1, u, 0},
-                                          {left, bottom, 0, 1, 0, v}, {right, bottom, 0, 1, u, v}};
-        setTexture(device, 0, g_page.texture);
-        setVertex(device, kTransformed | kOneUV);
-        drawn = SUCCEEDED(draw(device, kTriangleStrip, 2, vertices, sizeof(TextureVertex)));
+    // Texel-aligned 1:1 quad, centred on the panel bounds.
+    const double centreX = panel.left + kPanelWidth * panel.scale / 2.0;
+    const double centreY = panel.top + kPanelHeight * panel.scale / 2.0;
+    const float left = std::floor(static_cast<float>(centreX - g_page.pixelWidth / 2.0));
+    const float top = std::floor(static_cast<float>(centreY - g_page.pixelHeight / 2.0));
+    return DrawOverlay(device, width, height, [&] {
+        const bool drawn = DrawTexturedQuad(device, g_page.texture, left, top, g_page.pixelWidth, g_page.pixelHeight,
+                                            g_page.textureWidth, g_page.textureHeight);
         if (g_page.mouseSeen) {
             struct ColorVertex { float x, y, z, rhw; DWORD color; };
             const float x = static_cast<float>(g_page.cursorX);
@@ -677,20 +751,196 @@ bool DrawPage(void* device, unsigned width, unsigned height, const PanelBounds& 
             constexpr DWORD white = 0xffececee;
             const ColorVertex marker[] = {{x, y, 0, 1, white}, {x + size * 0.7f, y + size * 0.7f, 0, 1, white},
                                           {x, y + size, 0, 1, white}};
-            setTexture(device, 0, nullptr);
-            setVertex(device, kTransformed | kDiffuse);
+            const auto setStage = d3d8::MethodAt<StageStateFn>(device, kSetStageState);
+            d3d8::MethodAt<SetTextureFn>(device, kSetTexture)(device, 0, nullptr);
+            d3d8::MethodAt<DeviceWordFn>(device, kSetVertexShader)(device, kTransformed | kDiffuse);
             setStage(device, 0, 2, 0);  // Color and alpha from vertex diffuse.
             setStage(device, 0, 5, 0);
-            draw(device, kTriangleList, 1, marker, sizeof(ColorVertex));
+            d3d8::MethodAt<DrawPrimitiveFn>(device, kDrawPrimitiveUP)(device, kTriangleList, 1, marker,
+                                                                      sizeof(ColorVertex));
         }
-        d3d8::MethodAt<DeviceFn>(device, kEndScene)(device);
+        return drawn;
+    });
+}
+
+// "F10" hint drawn in the bottom-right corner of the main menu while the panel is closed, as in the reference
+// (Hitman 2 Enhanced shows "F10: Hitman 2 Enhanced settings" on its menu screens). It is lettered like the menu
+// itself, without a box: small capitals, the key bright and the label in the dimmer grey of unselected items, with a
+// soft shadow. Units: pixels at 1080 lines. The right margin mirrors the logo's left margin (x ~45 at 1920x1080) and
+// the baseline sits on the CONTRACTS lettering's (y ~985), 86 px above the bottom edge.
+constexpr int kHintWidth = 400, kHintHeight = 30, kHintMargin = 45, kHintBottom = 86;
+constexpr const wchar_t* kHintKey = L"F10";
+constexpr const wchar_t* kHintLabel = L"Contracts Enhanced settings";
+constexpr COLORREF kHintText = RGB(226, 230, 234);
+
+// The menus use Bank Gothic Light (BNKGOTHL.TTF glyph pages in MainMenu.TEX), which Windows does not include and the
+// game does not ship as a font file. The hint uses it when installed, else Century Gothic (similarly wide and
+// geometric), else Tahoma.
+const wchar_t* MenuFace() {
+    static const wchar_t* const face = [] {
+        HDC dc = CreateCompatibleDC(nullptr);
+        const wchar_t* found = L"Tahoma";
+        for (const wchar_t* candidate : {L"BankGothic Lt BT", L"Bank Gothic", L"Century Gothic"}) {
+            HFONT font = CreateFontW(-16, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_TT_PRECIS,
+                                     CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH, candidate);
+            wchar_t name[LF_FACESIZE]{};
+            if (font && dc) {
+                HGDIOBJ old = SelectObject(dc, font);
+                GetTextFaceW(dc, LF_FACESIZE, name);
+                SelectObject(dc, old);
+            }
+            if (font) DeleteObject(font);
+            if (_wcsicmp(name, candidate) == 0) {
+                found = candidate;
+                break;
+            }
+        }
+        if (dc) DeleteDC(dc);
+        return found;
+    }();
+    return face;
+}
+
+// Grey-level (antialiased, not ClearType) font: the hint turns grey levels into alpha.
+HFONT HintFont(double size) {
+    return CreateFontW(-static_cast<int>(size + 0.5), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+                       OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH, MenuFace());
+}
+
+struct Hint {
+    void* device = nullptr;
+    void* texture = nullptr;
+    double scale = 0;
+    int pixelWidth = 0, pixelHeight = 0, textureWidth = 0, textureHeight = 0;
+} g_hint;
+bool g_hintFailed = false, g_hintLogged = false;
+
+void ReleaseHint(void* device) {
+    if (device != g_hint.device) return;
+    if (g_hint.texture) d3d8::MethodAt<d3d8::Release>(g_hint.texture, d3d8::kRelease)(g_hint.texture);
+    g_hint = Hint{};
+}
+
+// Hint size and place for a back buffer: scaled with its height, inside the bottom-right corner.
+struct HintBounds {
+    double scale;
+    int left, top, width, height;
+};
+HintBounds HintPlacement(unsigned width, unsigned height) {
+    const double scale = std::clamp(height / 1080.0, 0.5, static_cast<double>(kMaxTexture) / kHintWidth);
+    const int w = static_cast<int>(kHintWidth * scale + 0.5), h = static_cast<int>(kHintHeight * scale + 0.5);
+    const int margin = static_cast<int>(kHintMargin * scale + 0.5), bottom = static_cast<int>(kHintBottom * scale + 0.5);
+    return {scale, static_cast<int>(width) - w - margin, static_cast<int>(height) - h - bottom, w, h};
+}
+
+bool PaintHint() {
+    const double s = g_hint.scale;
+    Canvas canvas(g_hint.pixelWidth, g_hint.pixelHeight);
+    if (!canvas.ok()) return false;
+    HDC dc = canvas.dc();
+    HFONT large = HintFont(16 * s);
+    HFONT small = HintFont(12 * s);
+    HGDIOBJ oldFont = SelectObject(dc, large ? large : GetStockObject(DEFAULT_GUI_FONT));
+    SetBkMode(dc, TRANSPARENT);
+    Fill(dc, {0, 0, g_hint.pixelWidth, g_hint.pixelHeight}, RGB(0, 0, 0));
+    // Grey levels: 255 = full kHintText, 150 = the dimmer label. Right-aligned, room left for the shadow.
+    SetTextCharacterExtra(dc, std::max(1, static_cast<int>(1.2 * s + 0.5)));
+    const int shadow = std::max(1, static_cast<int>(1.5 * s + 0.5));
+    const int baseline = CapBaseline(dc, large, 0, g_hint.pixelHeight);
+    const int gap = static_cast<int>(12 * s + 0.5);
+    const int keyWidth = SmallCaps(dc, kHintKey, 0, baseline, large, small, 0, false);
+    const int labelWidth = SmallCaps(dc, kHintLabel, 0, baseline, large, small, 0, false);
+    const int left = std::max(0, g_hint.pixelWidth - shadow - 1 - labelWidth - gap - keyWidth);
+    SmallCaps(dc, kHintKey, left, baseline, large, small, RGB(255, 255, 255), true);
+    SmallCaps(dc, kHintLabel, left + keyWidth + gap, baseline, large, small, RGB(150, 150, 150), true);
+    SetTextCharacterExtra(dc, 0);
+    SelectObject(dc, oldFont);
+    for (HFONT font : {large, small})
+        if (font) DeleteObject(font);
+    return canvas.UploadText(g_hint.texture, g_hint.textureWidth, g_hint.textureHeight, kHintText, shadow, 0.7);
+}
+
+bool DrawHint(void* device, unsigned width, unsigned height) {
+    const HintBounds bounds = HintPlacement(width, height);
+    if (g_hint.device != device || g_hint.scale != bounds.scale) ReleaseHint(g_hint.device);
+    if (!g_hint.texture) {
+        Hint hint;
+        hint.scale = bounds.scale;
+        hint.pixelWidth = bounds.width;
+        hint.pixelHeight = bounds.height;
+        hint.textureWidth = PowerOfTwo(bounds.width);
+        hint.textureHeight = PowerOfTwo(bounds.height);
+        auto create = d3d8::MethodAt<CreateTextureFn>(device, kCreateTexture);
+        if (FAILED(create(device, hint.textureWidth, hint.textureHeight, 1, 0, kA8R8G8B8, kManaged, &hint.texture)) ||
+            !hint.texture)
+            return false;
+        hint.device = device;
+        g_hint = hint;
+        if (!PaintHint()) {
+            ReleaseHint(device);
+            return false;
+        }
     }
-    const HRESULT restored = d3d8::MethodAt<DeviceWordFn>(device, kApplyStateBlock)(device, block);
-    // Restore the proxy's tracked viewport as well as the device's state-block values.
-    const HRESULT viewportRestored = d3d8::MethodAt<d3d8::SetViewport>(device, d3d8::kSetViewport)(device,
-                                                                                                &previousViewport);
-    d3d8::MethodAt<DeviceWordFn>(device, kDeleteStateBlock)(device, block);
-    return drawn && SUCCEEDED(restored) && SUCCEEDED(viewportRestored);
+    return DrawOverlay(device, width, height, [&] {
+        return DrawTexturedQuad(device, g_hint.texture, static_cast<float>(bounds.left),
+                                static_cast<float>(bounds.top), g_hint.pixelWidth, g_hint.pixelHeight,
+                                g_hint.textureWidth, g_hint.textureHeight);
+    });
+}
+
+// Main menu detection for the hint: the main menu submits the 45-degree lens m11=2.414214, m33=1, m43=-5 (EXP-002).
+// m22 depends on the display mode and viewport, so it is not compared: 3.007335 in a 1280x720 window, 3.218951 in
+// 1920x1080 fullscreen (samples/local/run-030-fs-*.log), 5.505291 in the 550x169 load-list viewport. The logos
+// submit 70 degrees (m11=1.428148), missions the gameplay camera's lens, and startup m11=m22=1.
+bool IsMainMenuProjection(const d3d8::Matrix& m) {
+    const auto close = [](float value, double expected) { return std::fabs(value - expected) < 1e-4; };
+    return close(m.m[0][0], 2.414214) && close(m.m[2][2], 1.0) && close(m.m[3][2], -5.0);
+}
+
+// The 90-degree near 0.5 / far 10 lens (m11=m22=1, m33=1.052632, m43=-0.526316) submitted first in every logged
+// scene start, before the main menu's lens or the gameplay lens (EXP-002 and the run-030 mission logs).
+bool IsSceneLoadProjection(const d3d8::Matrix& m) {
+    const auto close = [](float value, double expected) { return std::fabs(value - expected) < 1e-4; };
+    return close(m.m[0][0], 1.0) && close(m.m[1][1], 1.0) && close(m.m[2][2], 1.052632) && close(m.m[3][2], -0.526316);
+}
+
+// Per-frame classification. The 45-degree lens is also the in-mission interface's (pause, map, inventory, run-030
+// logs), so the hint is also suppressed from the first gameplay camera packet of a mission until the next scene load.
+// The engine's projection setter (0x5e6780) skips SetTransform when its cached matrix is unchanged, so a frame
+// without any perspective projection keeps the last one's verdict.
+struct MenuFrames {
+    bool sawPerspective = false, sawMenu = false, lastWasMenu = false, sawLoad = false, inMission = false;
+    uint32_t packets = 0;
+
+    void Projection(const d3d8::Matrix& m) {
+        if (m.m[2][3] == 0.0f || m.m[3][3] != 0.0f) return;  // not a perspective camera
+        const bool menu = IsMainMenuProjection(m);
+        sawLoad |= IsSceneLoadProjection(m);
+        sawPerspective = true;
+        sawMenu |= menu;
+        lastWasMenu = menu;
+    }
+    // Called once per frame before Present with GameplayCameraPackets(): true if the main menu's lens drew this frame
+    // outside a mission.
+    bool EndFrame(uint32_t gameplayPackets) {
+        if (sawLoad) inMission = false;  // a new scene; packets from the frame that unloaded the old one are ignored
+        else if (gameplayPackets != packets) inMission = true;
+        packets = gameplayPackets;
+        const bool menu = (sawMenu || (!sawPerspective && lastWasMenu)) && !inMission;
+        sawPerspective = sawMenu = sawLoad = false;
+        return menu;
+    }
+} g_menuFrames;
+
+// The proxy calls this on the render thread, the same one that presents.
+bool TrackProjection(d3d8::Matrix& m, const d3d8::Viewport&, unsigned, unsigned) {
+    g_menuFrames.Projection(m);
+    return false;
+}
+
+void ReleaseTextures(void* device) {
+    ReleasePage(device);
+    ReleaseHint(device);
 }
 
 unsigned Keys() {
@@ -781,12 +1031,24 @@ void Change(const FixContext& context, int row, int direction) {
 }
 
 void BeforePresent(const FixContext& context, void* device, HWND window, unsigned width, unsigned height) {
+    const bool mainMenu = g_menuFrames.EndFrame(GameplayCameraPackets());
     if (!g_inputReady.load() || !width || !height) return;
     UpdateMessageHook(context, window);
     const HWND foreground = GetForegroundWindow();
     const bool focused = window && (foreground == window || foreground == GetAncestor(window, GA_ROOT));
     auto capture = g_capture.load(std::memory_order_relaxed);
     const unsigned messages = g_messageEdges.exchange(0, std::memory_order_relaxed);
+    if (capture == Capture::Closed && mainMenu && !g_hintFailed) {
+        if (!DrawHint(device, width, height)) {
+            g_hintFailed = true;  // logged once; the panel still opens with F10
+            context.log("settings: could not draw the F10 hint on the current Direct3D 8 device");
+        } else if (!g_hintLogged) {
+            g_hintLogged = true;
+            const HintBounds bounds = HintPlacement(width, height);
+            context.log("settings: F10 hint shown on the main menu at %d,%d (%dx%d)", bounds.left, bounds.top,
+                        bounds.width, bounds.height);
+        }
+    }
     if (capture == Capture::Closed && !(g_page.previousKeys & Toggle) &&
         (!focused || (!(messages & Toggle) && !(GetAsyncKeyState(VK_F10) & 0x8000)))) return;
 
@@ -864,6 +1126,7 @@ void Detach(const FixContext& context) { WriteGameIni(context, "exit"); }
 
 }  // namespace
 
-const Fix kSettingsFix = {L"settings", Initialize, nullptr, SetupInput, BeforePresent, ReleasePage, nullptr, Detach};
+const Fix kSettingsFix = {L"settings",    Initialize,      nullptr,         SetupInput,
+                          BeforePresent, ReleaseTextures, TrackProjection, Detach};
 
 }  // namespace contracts

@@ -24,6 +24,7 @@ wchar_t g_logPath[MAX_PATH]{};
 std::vector<const contracts::Fix*> g_activeFixes;
 bool g_hookPresent = false;
 bool g_hookProjection = false;
+bool g_hookOverlay = false;
 int64_t g_frequency = 0;
 HMODULE g_self = nullptr;
 void* g_exceptionHandler = nullptr;
@@ -175,6 +176,7 @@ BOOL CALLBACK Initialize(PINIT_ONCE, PVOID, PVOID*) {
             g_activeFixes.push_back(fix);
             g_hookPresent |= fix->onPresent != nullptr || fix->onBeforePresent != nullptr;
             g_hookProjection |= fix->onProjection != nullptr;
+            g_hookOverlay |= fix->onOverlayDraw != nullptr;
         }
         Log("fix %ls: %s", fix->id, active ? "configured" : "inactive");
     }
@@ -216,12 +218,23 @@ Hook<d3d8::Reset> g_reset;
 Hook<d3d8::Present> g_present;
 Hook<d3d8::SetTransform> g_setTransform;
 Hook<d3d8::SetViewport> g_setViewport;
+Hook<d3d8::SetRenderState> g_setRenderState;
+Hook<d3d8::DrawPrimitive> g_drawPrimitive;
+Hook<d3d8::DrawIndexedPrimitive> g_drawIndexedPrimitive;
+Hook<d3d8::DrawPrimitiveUP> g_drawPrimitiveUP;
+Hook<d3d8::DrawIndexedPrimitiveUP> g_drawIndexedPrimitiveUP;
+
+constexpr d3d8::Matrix kIdentity = {{{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}}};
 
 struct RenderThread {
     void* device = nullptr;
     HWND window = nullptr;
     DWORD backBufferWidth = 0, backBufferHeight = 0;
     d3d8::Viewport viewport{};
+    // Device state the overlay draw test needs; the defaults are the D3D8 ones after creation or Reset.
+    d3d8::Matrix projection = kIdentity;  // as submitted to the runtime
+    bool worldIdentity = true;
+    DWORD zFunc = d3d8::kCmpLessEqual;
     int64_t sampledAt = 0;
     unsigned frames = 0;
     struct Projection {
@@ -240,6 +253,9 @@ void SetDevice(void* device, const d3d8::PresentParameters& parameters, HWND win
     g_render.backBufferWidth = parameters.BackBufferWidth;
     g_render.backBufferHeight = parameters.BackBufferHeight;
     g_render.viewport = {0, 0, g_render.backBufferWidth, g_render.backBufferHeight, 0.0f, 1.0f};
+    g_render.projection = kIdentity;
+    g_render.worldIdentity = true;
+    g_render.zFunc = d3d8::kCmpLessEqual;
     g_render.sampledAt = 0;
     g_render.frames = 0;
     g_render.fullCount = g_render.offscreenCount = 0;
@@ -320,6 +336,10 @@ HRESULT WINAPI SetTransform(void* self, DWORD state, const d3d8::Matrix* matrix)
         if (changed) matrix = &adjusted;
     }
     const HRESULT result = g_setTransform.original(self, state, matrix);
+    if (SUCCEEDED(result) && matrix && g_render.device == self) {
+        if (state == d3d8::kProjection) g_render.projection = *matrix;
+        if (state == d3d8::kWorld) g_render.worldIdentity = std::memcmp(matrix, &kIdentity, sizeof kIdentity) == 0;
+    }
     if (SUCCEEDED(result) && state == d3d8::kProjection && matrix && g_logLevel == 2) {
         auto* caller = _ReturnAddress();
         const auto& viewport = g_render.viewport;
@@ -343,6 +363,58 @@ HRESULT WINAPI SetTransform(void* self, DWORD state, const d3d8::Matrix* matrix)
     return result;
 }
 
+HRESULT WINAPI SetRenderState(void* self, DWORD state, DWORD value) {
+    const HRESULT result = g_setRenderState.original(self, state, value);
+    if (SUCCEEDED(result) && state == d3d8::kZFunc && g_render.device == self) g_render.zFunc = value;
+    return result;
+}
+
+// Swaps in a fix's projection for an overlay draw. Returns true if the submitted projection must be restored.
+bool BeginOverlayDraw(void* self) {
+    if (g_render.device != self || !g_render.worldIdentity || g_render.zFunc != d3d8::kCmpAlways) return false;
+    for (const auto* fix : g_activeFixes) {
+        d3d8::Matrix projection{};
+        if (fix->onOverlayDraw &&
+            fix->onOverlayDraw(g_render.projection, g_render.backBufferWidth, g_render.backBufferHeight, projection))
+            return SUCCEEDED(g_setTransform.original(self, d3d8::kProjection, &projection));
+    }
+    return false;
+}
+
+void EndOverlayDraw(void* self, bool swapped) {
+    if (swapped) g_setTransform.original(self, d3d8::kProjection, &g_render.projection);
+}
+
+HRESULT WINAPI DrawPrimitive(void* self, DWORD type, UINT start, UINT count) {
+    const bool swapped = BeginOverlayDraw(self);
+    const HRESULT result = g_drawPrimitive.original(self, type, start, count);
+    EndOverlayDraw(self, swapped);
+    return result;
+}
+
+HRESULT WINAPI DrawIndexedPrimitive(void* self, DWORD type, UINT minIndex, UINT vertices, UINT start, UINT count) {
+    const bool swapped = BeginOverlayDraw(self);
+    const HRESULT result = g_drawIndexedPrimitive.original(self, type, minIndex, vertices, start, count);
+    EndOverlayDraw(self, swapped);
+    return result;
+}
+
+HRESULT WINAPI DrawPrimitiveUP(void* self, DWORD type, UINT count, const void* data, UINT stride) {
+    const bool swapped = BeginOverlayDraw(self);
+    const HRESULT result = g_drawPrimitiveUP.original(self, type, count, data, stride);
+    EndOverlayDraw(self, swapped);
+    return result;
+}
+
+HRESULT WINAPI DrawIndexedPrimitiveUP(void* self, DWORD type, UINT minIndex, UINT vertices, UINT count,
+                                      const void* indices, DWORD format, const void* data, UINT stride) {
+    const bool swapped = BeginOverlayDraw(self);
+    const HRESULT result =
+        g_drawIndexedPrimitiveUP.original(self, type, minIndex, vertices, count, indices, format, data, stride);
+    EndOverlayDraw(self, swapped);
+    return result;
+}
+
 HRESULT WINAPI CreateDevice(void* self, UINT adapter, DWORD type, HWND focus, DWORD flags,
                              d3d8::PresentParameters* parameters, void** output) {
     const auto request = parameters ? *parameters : d3d8::PresentParameters{};
@@ -354,13 +426,22 @@ HRESULT WINAPI CreateDevice(void* self, UINT adapter, DWORD type, HWND focus, DW
             SetDevice(device, *parameters, focus);
             if (g_logLevel) LogDevice("CreateDevice returned", *parameters, result, _ReturnAddress());
         }
-        if (g_hookPresent || g_hookProjection || g_logLevel == 2) {
+        if (g_hookPresent || g_hookProjection || g_hookOverlay || g_logLevel == 2) {
             g_reset.Install(device, d3d8::kReset, Reset, "Reset");
             g_present.Install(device, d3d8::kPresent, Present, "Present");
         }
-        if (g_logLevel == 2 || g_hookProjection) {
+        if (g_logLevel == 2 || g_hookProjection || g_hookOverlay) {
             g_setTransform.Install(device, d3d8::kSetTransform, SetTransform, "SetTransform");
             g_setViewport.Install(device, d3d8::kSetViewport, SetViewport, "SetViewport");
+        }
+        if (g_hookOverlay) {
+            g_setRenderState.Install(device, d3d8::kSetRenderState, SetRenderState, "SetRenderState");
+            g_drawPrimitive.Install(device, d3d8::kDrawPrimitive, DrawPrimitive, "DrawPrimitive");
+            g_drawIndexedPrimitive.Install(device, d3d8::kDrawIndexedPrimitive, DrawIndexedPrimitive,
+                                           "DrawIndexedPrimitive");
+            g_drawPrimitiveUP.Install(device, d3d8::kDrawPrimitiveUP, DrawPrimitiveUP, "DrawPrimitiveUP");
+            g_drawIndexedPrimitiveUP.Install(device, d3d8::kDrawIndexedPrimitiveUP, DrawIndexedPrimitiveUP,
+                                             "DrawIndexedPrimitiveUP");
         }
     }
     return result;
@@ -389,7 +470,7 @@ extern "C" void* WINAPI Direct3DCreate8(UINT sdkVersion) {
         for (const auto* fix : g_activeFixes) {
             if (fix->onDirect3DCreate) fix->onDirect3DCreate(g_context, reinterpret_cast<uintptr_t>(caller));
         }
-        if (g_logLevel || g_hookPresent || g_hookProjection)
+        if (g_logLevel || g_hookPresent || g_hookProjection || g_hookOverlay)
             g_createDevice.Install(d3d, d3d8::kCreateDevice, CreateDevice, "CreateDevice");
     }
     return d3d;

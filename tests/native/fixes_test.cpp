@@ -12,9 +12,39 @@
 
 extern "C" void CameraFovStub();
 extern "C" void CameraAspectStub();
+extern "C" void CameraFrustumStub();
 extern "C" uintptr_t g_cameraFovReturn;
 extern "C" uintptr_t g_cameraAspectReturn;
+extern "C" uintptr_t g_cameraFrustumBuild;
 extern "C" volatile float g_cameraAspectScale;
+extern "C" volatile uint32_t g_cameraFovOutput;
+#include <atomic>
+namespace contracts {
+extern std::atomic<bool> g_frustumPatched;
+}
+
+// The first mission's camera-space planes as the game builds them: near, far, left, right, bottom, top.
+const float kLoggedPlanes[6][4] = {{0, 0, 1, -1},          {0, 0, -1, 30000},       {-0.8320f, 0, 0.5548f, 0},
+                                   {0.8320f, 0, 0.5548f, 0}, {0, -0.8816f, 0.4720f, 0}, {0, 0.8816f, 0.4720f, 0}};
+int g_builderArgs[6] = {};
+
+// Replica of the frustum builder 0x4378f0 (thiscall, six stack arguments, ret 0x18): fills the plane container at
+// +0x74 like 0x623860/0x623880 (count, active count, indices from +8, plane i at +0x38 + 16·i).
+void __fastcall ReplicaFrustumBuild(uint8_t* camera, void*, int a, int b, int c, int d, int e, int f) {
+    const int args[6] = {a, b, c, d, e, f};
+    std::memcpy(g_builderArgs, args, sizeof args);
+    uint8_t* container = camera + 0x74;
+    const uint32_t count = 6;
+    std::memcpy(container, &count, 4);
+    std::memcpy(container + 4, &count, 4);
+    for (uint32_t i = 0; i < count; ++i) std::memcpy(container + 8 + 4 * i, &i, 4);
+    std::memcpy(container + 0x38, kLoggedPlanes, sizeof kLoggedPlanes);
+    // Perspective screen mapping as 0x437a3e/0x437ab2 write it: 1/aspect and 0.5/tan(angle/2), tangent 0.5548/0.8320.
+    const float aspect = 1.0f, scale = 0.5f * 0.8320f / 0.5548f;
+    std::memcpy(camera + 0x3c, &aspect, 4);
+    std::memcpy(camera + 0x54, &scale, 4);
+}
+using FrustumBuild = void(__fastcall*)(uint8_t*, void*, int, int, int, int, int, int);
 
 // Replicas of the game's packet-constructor sites at 0x623a81 and 0x623b25, each followed by the instruction the
 // stub returns to.
@@ -30,6 +60,16 @@ extern "C" __declspec(naked) void PacketAspectReplica() {
     __asm {
         mov ecx, [edi+6Ch]
         mov [esi+0F0h], ecx
+        ret
+    }
+}
+
+// A call site like 0x6c234b: `call rel32` then return, to check WriteCall.
+extern "C" __declspec(noinline) int __cdecl CallTargetOne() { return 1; }
+extern "C" __declspec(noinline) int __cdecl CallTargetTwo() { return 2; }
+extern "C" __declspec(naked) void CallSiteReplica() {
+    __asm {
+        call CallTargetOne
         ret
     }
 }
@@ -132,8 +172,8 @@ int main() {
     Check(pacer.Advance(290, 20) == 10 && pacer.next == 320, "recovered schedule paces again");
     Check(!kMenuScaleFix.initialize(context), "legacy menu scaling leaves the native camera active");
 
-    Check(std::fabs(FovDegrees(100) - 70.0) < 1e-9 && std::fabs(FovDegrees(135) - 86.7) < 0.1,
-          "field of view reports the horizontal angle");
+    Check(std::fabs(FovDegrees(100) - 67.40) < 1e-9 && std::fabs(FovDegrees(135) - 84.0) < 0.05,
+          "before any gameplay camera, the label uses the first mission's authored 67.4 degrees");
     SetFovPercent(500);
     Check(GetFovPercent() == kFovMax, "field of view clamps to 140%");
     SetFovPercent(10);
@@ -156,9 +196,27 @@ int main() {
     Check(AspectScale(1024, 768) == 1.0f && AspectScale(0, 0) == 1.0f && std::fabs(ratio(1280, 1024, 1280, 1024) - 1.25) < 1e-5,
           "4:3 keeps the stock lens and 5:4 gets its own proportions");
 
+    // WriteCall: a verified `call rel32` is pointed at another function, other bytes are refused.
+    {
+        uint8_t* callSite = CodeOf(&CallSiteReplica);
+        uint8_t original[5];
+        std::memcpy(original, callSite, sizeof original);
+        const uint8_t notCall[5] = {0x90, 0x90, 0x90, 0x90, 0x90};
+        uint8_t otherCall[5] = {0xe8, 0, 0, 0, 0};
+        auto run = reinterpret_cast<int(__cdecl*)()>(callSite);
+        Check(original[0] == 0xe8 && run() == 1, "the call replica calls its first target");
+        Check(WriteCall(callSite, notCall, reinterpret_cast<const void*>(&CallTargetTwo)) != nullptr &&
+                  WriteCall(callSite, otherCall, reinterpret_cast<const void*>(&CallTargetTwo)) != nullptr &&
+                  std::memcmp(callSite, original, sizeof original) == 0,
+              "WriteCall refuses bytes that are not this call");
+        Check(WriteCall(callSite, original, reinterpret_cast<const void*>(&CallTargetTwo)) == nullptr &&
+                  callSite[0] == 0xe8 && run() == 2,
+              "WriteCall redirects the call and keeps it a call");
+    }
+
     // Engine patches, end to end on replicas of the packet-constructor sites inside this executable.
     uint8_t camera[0x80]{};
-    uint8_t packet[0x130]{};
+    uint8_t packet[0x140]{};
     const uint8_t wrong[9] = {};
     uint8_t* fovSite = CodeOf(&PacketFovReplica);
     constexpr uint8_t fovBytes[] = {0x8b, 0x4f, 0x58, 0x89, 0x8e, 0x04, 0x01, 0x00, 0x00};
@@ -200,21 +258,146 @@ int main() {
     Check(WriteJump(aspectSite, aspectBytes, sizeof aspectBytes,
                     reinterpret_cast<const void*>(&CameraAspectStub)) == nullptr,
           "the proportion patch writes its jump");
+    // The first mission's camera-space planes as the game copies them: near, far, left, right, bottom, top.
+    const float planes[6][4] = {{0, 0, 1, -1},      {0, 0, -1, 30000},      {-0.8320f, 0, 0.5548f, 0},
+                                {0.8320f, 0, 0.5548f, 0}, {0, -0.8816f, 0.4720f, 0}, {0, 0.8816f, 0.4720f, 0}};
+    const auto resetPacket = [&] {
+        SetField<float>(packet, 0x124, 1.0f);
+        std::memcpy(packet + 0x30, planes, sizeof planes);
+        SetField<uint32_t>(packet, 0x134, 6);
+    };
+    // Tangent of a side plane (x/z normal ratio) or a vertical one (y/z).
+    const auto tangent = [&](int plane, int axis) {
+        return std::fabs(Field<float>(packet, 0x30 + plane * 16 + 8) / Field<float>(packet, 0x30 + plane * 16 + axis * 4));
+    };
     SetField<float>(camera, 0x6c, 2.5f);
-    SetField<float>(packet, 0x124, 1.0f);
+    resetPacket();
     g_cameraAspectScale = AspectScale(1920, 1080);
+    SetFovPercent(kFovDefault);  // refreshes the adjustment flag
     const float xmm0After = RunKeepingXmm0(aspectSite, camera, packet, 7.25f);
     Check(std::fabs(Field<float>(packet, 0x124) - 0.75f) < 1e-6f && Field<float>(packet, 0xf0) == 2.5f,
           "the gameplay camera's vertical scale becomes 0.75 at 16:9 and the original copy still runs");
-    Check(xmm0After == 7.25f, "the proportion stub preserves XMM0");
-    SetField<float>(packet, 0x124, 1.0f);
+    // 100% keeps the authored horizontal angle; at 16:9 the vertical extent becomes 0.75 of the 4:3 lens's.
+    // A plane's |z/n| ratio is the half-angle's tangent, so it scales with the tangent factor.
+    Check(std::fabs(tangent(2, 0) - 0.5548 / 0.8320) < 1e-5 && std::fabs(tangent(3, 0) - 0.5548 / 0.8320) < 1e-5 &&
+              std::fabs(tangent(5, 1) - 0.4720 / 0.8816 * 0.75) < 1e-5 && Field<float>(packet, 0x30 + 16 + 12) == 30000.0f,
+          "16:9 at 100% keeps the side clip planes, narrows the vertical ones to 0.75 and keeps the far plane");
+    Check(xmm0After == 7.25f, "the packet stub preserves XMM0");
+    resetPacket();
+    SetFovPercent(140);
+    RunPacketCopy(aspectSite, camera, packet);
+    Check(std::fabs(tangent(2, 0) - 0.5548 / 0.8320 * 1.4) < 1e-5 &&
+              std::fabs(tangent(4, 1) - 0.4720 / 0.8816 * 1.4 * 0.75) < 1e-5,
+          "140% at 16:9 widens the side planes by 1.4 and the vertical ones by 1.4 x 0.75");
+    resetPacket();
     SetField<uintptr_t>(camera, 0, 0x727268);
     RunPacketCopy(aspectSite, camera, packet);
-    Check(Field<float>(packet, 0x124) == 1.0f, "other cameras keep their vertical scale");
+    Check(Field<float>(packet, 0x124) == 1.0f && std::memcmp(packet + 0x30, planes, sizeof planes) == 0,
+          "other cameras keep their vertical scale and planes");
     SetField<uintptr_t>(camera, 0, kGameplayCameraVtable);
     g_cameraAspectScale = 1.0f;
+    SetFovPercent(kFovDefault);
     RunPacketCopy(aspectSite, camera, packet);
-    Check(Field<float>(packet, 0x124) == 1.0f, "a scale of 1 leaves the packet unchanged");
+    Check(Field<float>(packet, 0x124) == 1.0f && std::memcmp(packet + 0x30, planes, sizeof planes) == 0,
+          "the stock lens leaves the packet unchanged");
+
+    // Proportions: at 100% the angle stays the authored one (the game's own horizontal view), and the packet's vertical
+    // scale s gives the vertical extent tan·0.75·s, the 16:9 proportion of that angle; 125% is the old Hor+ view.
+    g_cameraAspectScale = AspectScale(1920, 1080);
+    SetFovPercent(kFovDefault);  // also invalidates the cached conversion
+    SetField<uint32_t>(camera, 0x58, authoredBits);
+    RunPacketCopy(fovSite, camera, packet);
+    Check(Field<uint32_t>(packet, 0x104) == authoredBits, "16:9 at 100% keeps the authored horizontal angle");
+    SetFovPercent(133);
+    RunPacketCopy(fovSite, camera, packet);
+    const double widened = std::tan(Field<float>(packet, 0x104) / 2.0);
+    Check(std::fabs(widened - std::tan(authored / 2.0) * 1.33) < 1e-6 &&
+              std::fabs(widened * 0.75 * g_cameraAspectScale - std::tan(authored / 2.0) * 0.75 * 0.9975) < 1e-6,
+          "133% at 16:9 widens the horizontal tangent by 1.33 and nearly restores the 4:3 lens's vertical extent");
+    SetFovPercent(kFovDefault);
+    g_cameraAspectScale = 1.0f;
+    SetFovPercent(kFovDefault);
+
+    // Camera frustum wrapper: the vtable slot is swapped only while it holds the builder; the builder runs with its
+    // arguments, then the camera's own planes are widened and normalized again, and the packet no longer widens them.
+    {
+        volatile long slot = static_cast<long>(reinterpret_cast<uintptr_t>(&ReplicaFrustumBuild));
+        const auto builder = reinterpret_cast<uintptr_t>(&ReplicaFrustumBuild);
+        const auto wrapper = reinterpret_cast<uintptr_t>(&CameraFrustumStub);
+        Check(PatchFrustumSlot(&slot, builder + 1, wrapper) != nullptr && !contracts::g_frustumPatched.load() &&
+                  static_cast<uintptr_t>(slot) == builder,
+              "the frustum slot is not touched when it holds something else");
+        g_cameraFrustumBuild = builder;
+        Check(PatchFrustumSlot(&slot, builder, wrapper) == nullptr && static_cast<uintptr_t>(slot) == wrapper &&
+                  contracts::g_frustumPatched.load(),
+              "the frustum slot is swapped to the wrapper");
+        uint8_t frustumCamera[0x200]{};
+        const auto plane = [&](int i, int field) { return Field<float>(frustumCamera, 0x74 + 0x38 + i * 16 + field * 4); };
+        const auto planeTangent = [&](int i, int axis) { return std::fabs(plane(i, 2) / plane(i, axis)); };
+        const auto planeLength = [&](int i) {
+            return std::sqrt(plane(i, 0) * plane(i, 0) + plane(i, 1) * plane(i, 1) + plane(i, 2) * plane(i, 2));
+        };
+        g_cameraAspectScale = AspectScale(1920, 1080);
+        SetFovPercent(kFovDefault);  // refreshes the adjustment flag
+        reinterpret_cast<FrustumBuild>(static_cast<uintptr_t>(slot))(frustumCamera, nullptr, 1, 2, 3, 4, 5, 6);
+        Check(g_builderArgs[0] == 1 && g_builderArgs[5] == 6, "the builder receives its six arguments in order");
+        Check(std::fabs(planeTangent(2, 0) - 0.5548 / 0.8320) < 1e-4 &&
+                  std::fabs(planeTangent(3, 0) - 0.5548 / 0.8320) < 1e-4 &&
+                  std::fabs(planeTangent(5, 1) - 0.4720 / 0.8816 * 0.75) < 1e-4,
+              "16:9 at 100% keeps the camera's side planes and narrows the vertical ones to 0.75");
+        Check(std::fabs(planeLength(2) - 1.0f) < 1e-5f && std::fabs(planeLength(4) - 1.0f) < 1e-5f &&
+                  plane(1, 3) == 30000.0f && plane(0, 3) == -1.0f,
+              "the camera's planes stay normalized and near and far are unchanged");
+        SetFovPercent(140);
+        reinterpret_cast<FrustumBuild>(static_cast<uintptr_t>(slot))(frustumCamera, nullptr, 1, 2, 3, 4, 5, 6);
+        Check(std::fabs(planeTangent(2, 0) - 0.5548 / 0.8320 * 1.4) < 1e-4 &&
+                  std::fabs(planeTangent(4, 1) - 0.4720 / 0.8816 * 1.4 * 0.75) < 1e-4,
+              "140% widens the camera's planes once per build: 1.4 horizontally, 1.4 x 0.75 vertically");
+        const float stockScale = 0.5f * 0.8320f / 0.5548f;
+        Check(Field<float>(frustumCamera, 0x54) == stockScale && Field<float>(frustumCamera, 0x3c) == 1.0f,
+              "the frustum wrapper leaves the camera's screen mapping stock (the HUD is placed with it)");
+        {  // portal clip corners: widened only for the packet carrying the FOV stub's angle, and only on wider axes
+            uint8_t portalPacket[0x140]{};
+            const uint32_t savedOutput = g_cameraFovOutput;
+            g_cameraFovOutput = 0x3f9c61aa;
+            SetField<uint32_t>(portalPacket, 0x104, 0x3f9c61aa);
+            float corner[3] = {0.5f, -0.25f, 10.0f};
+            WidenPortalPoint(portalPacket, corner);  // 140% at 16:9: kx 1.4, ky 1.05
+            Check(std::fabs(corner[0] - 0.7f) < 1e-6f && std::fabs(corner[1] + 0.2625f) < 1e-6f && corner[2] == 10.0f,
+                  "a portal corner of the gameplay packet widens by 1.4 and 1.05, z unchanged");
+            SetFovPercent(kFovDefault);  // 100% at 16:9: kx 1, ky 0.75, so nothing widens
+            float stock[3] = {0.5f, -0.25f, 10.0f};
+            WidenPortalPoint(portalPacket, stock);
+            Check(stock[0] == 0.5f && stock[1] == -0.25f, "at 100% the portal corners keep the stock mapping");
+            SetFovPercent(140);
+            SetField<uint32_t>(portalPacket, 0x104, 0x3f800000);  // another camera's angle
+            float other[3] = {0.5f, -0.25f, 10.0f};
+            WidenPortalPoint(portalPacket, other);
+            Check(other[0] == 0.5f && other[1] == -0.25f, "another camera's packet is not widened");
+            g_cameraFovOutput = savedOutput;
+        }
+        g_cameraAspectScale = 1.0f;
+        SetFovPercent(kFovDefault);
+        reinterpret_cast<FrustumBuild>(static_cast<uintptr_t>(slot))(frustumCamera, nullptr, 1, 2, 3, 4, 5, 6);
+        Check(std::memcmp(frustumCamera + 0x74 + 0x38, kLoggedPlanes, sizeof kLoggedPlanes) == 0 &&
+                  Field<float>(frustumCamera, 0x54) == stockScale && Field<float>(frustumCamera, 0x3c) == 1.0f,
+              "the stock lens leaves the camera's planes and screen mapping as built");
+        // The packet then copies already widened planes: only its vertical scale changes.
+        g_cameraAspectScale = AspectScale(1920, 1080);
+        SetFovPercent(kFovDefault);
+        resetPacket();
+        RunPacketCopy(aspectSite, camera, packet);
+        Check(std::fabs(Field<float>(packet, 0x124) - 0.75f) < 1e-6f && std::memcmp(packet + 0x30, planes, sizeof planes) == 0,
+              "with the camera wrapper the packet keeps the copied planes and still gets its vertical scale");
+        contracts::g_frustumPatched.store(false);
+        g_cameraAspectScale = 1.0f;
+        SetFovPercent(kFovDefault);
+    }
+
+    // HUD lens: without the configured proportion correction and the engine patch, the projection is never replaced.
+    d3d8::Matrix hud{};
+    const d3d8::Matrix gameplay = {{{1.050647f, 0, 0, 0}, {0, 1.867817f, 0, 0}, {0, 0, 1, 1}, {0, 0, -5, 0}}};
+    Check(!HudProjection(gameplay, 1280, 720, hud), "the HUD lens is left alone without the proportion correction");
 
     Resolution resolution;
     Check(ParseResolution("1920x1080", &resolution) && resolution == Resolution{1920, 1080} &&

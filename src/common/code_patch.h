@@ -31,5 +31,7 @@ private:
 // JMP rel32 to `target` padded with NOPs. Other threads stay suspended outside the range during the write. Returns a
 // literal diagnostic, or null on success.
 const char* WriteJump(uint8_t* site, const uint8_t* expected, size_t length, const void* target);
-
+// Same checks for one `call rel32` (`expected` is its five original bytes, E8 + rel32): the call then goes to `target`
+// with the same arguments and return address.
+const char* WriteCall(uint8_t* site, const uint8_t* expected, const void* target);
 }  // namespace contracts

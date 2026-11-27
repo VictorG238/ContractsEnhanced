@@ -1,12 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- Show an "F10 Contracts Enhanced settings" hint in the bottom-right corner of the main menu, as Hitman 2 Enhanced does on its menus, so the panel can be found. It is lettered like the menu (small capitals, no box, soft shadow), sits on the logo's baseline and scales with the screen height. It is hidden while the panel is open and throughout a mission, including its pause menu, map and inventory.
+- Fix scenery missing at the screen edges with widescreen proportions or a wider field of view (seen in the rain mission). The camera's own clip planes are now widened, not only the copy in the camera packet, so every visibility pass culls with the widened view.
+- Fix distant scenery (such as buildings beyond a fence) missing with widescreen proportions or a wider field of view. The engine's level-of-detail angle now widens with the camera, so distant objects keep their original detail.
+- Fix buildings seen through an opening (such as beyond the fence in the rain mission) still cut off at the screen edges at a high field of view. The engine's clip for openings between areas now uses the widened view; the HUD keeps its original layout.
+- The field of view's 100% is now the game's own horizontal angle (67.4° in the first mission) on any screen. With widescreen proportions the picture is no longer stretched and keeps that angle; higher values show more at the sides (about 133% matches the previous widescreen default). The F10 label shows the angle actually rendered; it previously assumed a 70° camera.
+
 ## 0.3.0
 
 - Turn on the game clock fix (`timer`) by default in the shipped INI and the installer. Without it, game time runs slower above 60 FPS: 0.9375 game seconds per second at 240 FPS, 0.703 at 360, and nearly stopped above 1024. With it, the engine clocks hold real time from 60 to about 1500 FPS.
 - Add resolution, display mode and field of view to the F10 panel, with a help line for the selected row. Resolution and display mode are written to `HitmanContracts.ini` and apply after a restart. The original lines are kept in `[original]` of `contracts-enhanced.ini`.
-- Add the experimental `aspect` fix, off by default. It draws the gameplay camera in the screen's proportions instead of stretching the 4:3 lens, keeping the horizontal angle. The correction is made in the engine's camera packet, so the skinned character and the weapons it holds stay together; an earlier D3D-only version left weapons floating beside the hands. The installer offers it unchecked. The development `[horplus]` setting is no longer read.
+- Add the experimental `aspect` fix, off by default. It draws the gameplay camera in the screen's proportions instead of stretching the 4:3 lens: the vertical view stays and the horizontal view widens (Hor+). The correction is made in the engine's camera packet, so the skinned character and the weapons it holds stay together and the HUD keeps the original lens, so it stays in the screen corners as in the original game. The camera's clip planes widen with it, so the scenery at the new sides is drawn. Earlier versions left weapons floating beside the hands, hid the HUD or left the sides empty. The installer offers it unchecked. The development `[horplus]` setting is no longer read.
 - Both apply only to the 70-degree gameplay camera, so the main menu and its 3D logo keep their framing.
-- The field of view changes the gameplay camera inside the engine, live, from 70% to 140%. The patch sets the ZHM2CameraClass angle in each camera packet, so drawing and culling widen together. Menus, the logo and other cameras keep their angle. Part of the HUD moves with wider values.
+- The field of view changes the gameplay camera inside the engine, live, from 70% to 140%. The patch sets the ZHM2CameraClass angle in each camera packet, and widens the packet's clip planes, so drawing and culling widen together. Menus, the logo and other cameras keep their angle. Part of the HUD moves with wider values.
 - The frame limiter defaults to the monitor refresh rate in a new configuration.
 - Paint the F10 panel at screen resolution so text stays sharp, and restyle it after the Hitman: Contracts menus: moonlit slate-blue surfaces, silver rules, small-caps labels and a serif title with CONTRACTS in the logo's red.
 - Resolve the renderer caller through Windows compatibility shims before the timer checks its call site. A shimmed launch previously left the timer inactive.

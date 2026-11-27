@@ -116,6 +116,73 @@ int main() {
     Change(context, ClosePanel, 1);
     Check(g_capture.load() == Capture::Releasing, "close releases the panel");
 
+    // F10 hint: shown on frames that use the main menu's lens (EXP-002 values), not in the logos or a mission.
+    const auto lens = [](float m11, float m22, float m33, float m43) {
+        d3d8::Matrix m{};
+        m.m[0][0] = m11;
+        m.m[1][1] = m22;
+        m.m[2][2] = m33;
+        m.m[2][3] = 1.0f;
+        m.m[3][2] = m43;
+        return m;
+    };
+    const d3d8::Matrix menu = lens(2.414214f, 3.007335f, 1.0f, -5.0f);
+    const d3d8::Matrix logos = lens(1.428148f, 1.779014f, 1.0f, -5.0f);
+    const d3d8::Matrix mission = lens(1.499437f, 2.665666f, 1.0f, -5.0f);
+    d3d8::Matrix flat{};  // non-perspective (2D) projection
+    flat.m[0][0] = flat.m[1][1] = flat.m[2][2] = flat.m[3][3] = 1.0f;
+    Check(IsMainMenuProjection(menu) && !IsMainMenuProjection(logos) && !IsMainMenuProjection(mission),
+          "only the main menu's lens is recognized");
+    Check(IsMainMenuProjection(lens(2.414214f, 3.218951f, 1.0f, -5.0f)) &&
+              IsMainMenuProjection(lens(2.414214f, 5.505291f, 1.0f, -5.0f)),
+          "the main menu's lens is recognized in 1920x1080 fullscreen and in the load-list viewport");
+    const d3d8::Matrix load = lens(1.0f, 1.0f, 1.052632f, -0.526316f);
+    Check(IsSceneLoadProjection(load) && !IsSceneLoadProjection(menu), "the scene-load lens is recognized");
+    MenuFrames frames;
+    uint32_t packets = 0;  // gameplay camera packets, as GameplayCameraPackets() reports them
+    Check(!frames.EndFrame(packets), "no hint before any camera");
+    frames.Projection(load);
+    frames.Projection(logos);
+    Check(!frames.EndFrame(packets), "no hint in the logos");
+    frames.Projection(load);
+    frames.Projection(menu);
+    frames.Projection(flat);
+    Check(frames.EndFrame(packets), "hint on a main menu frame");
+    Check(frames.EndFrame(packets), "hint stays while the engine skips the unchanged menu lens");
+    frames.Projection(logos);
+    frames.Projection(menu);
+    Check(frames.EndFrame(packets), "hint when the menu lens is one of several in a frame");
+    // A mission: load, then gameplay camera packets. Its pause menu, map and inventory reuse the 45-degree lens.
+    frames.Projection(load);
+    Check(!frames.EndFrame(packets), "no hint on the loading frame");
+    frames.Projection(mission);
+    packets += 2;
+    Check(!frames.EndFrame(packets), "no hint in a mission");
+    frames.Projection(menu);
+    ++packets;
+    Check(!frames.EndFrame(packets), "no hint on the pause menu or inventory over the mission scene");
+    frames.Projection(menu);
+    Check(!frames.EndFrame(packets), "no hint on the map, which draws no gameplay camera");
+    Check(!frames.EndFrame(packets), "no hint while the map's lens stays cached");
+    // Back to the main menu: the scene load ends the mission, even with packets from the frame that unloaded it.
+    frames.Projection(load);
+    ++packets;
+    frames.EndFrame(packets);
+    frames.Projection(menu);
+    Check(frames.EndFrame(packets), "hint again on the main menu after the mission");
+
+    // Hint placement: right margin mirrors the logo's left one, baseline on CONTRACTS, scaled with the height.
+    const HintBounds full = HintPlacement(1920, 1080);
+    Check(full.left == 1920 - 400 - 45 && full.top == 1080 - 30 - 86 && full.width == 400 && full.height == 30,
+          "hint sits 45 px from the right and 86 px from the bottom at 1080 lines");
+    Check(full.top + full.height <= 1032, "hint is above the 48 px band of a cropped screenshot");
+    const HintBounds square = HintPlacement(1024, 768);
+    Check(square.left > 0 && square.top > 0 && square.left + square.width < 1024 && square.top + square.height < 768,
+          "hint stays on screen at 4:3");
+    const HintBounds tiny = HintPlacement(640, 480);
+    Check(tiny.left > 0 && tiny.left + tiny.width < 640 && tiny.top + tiny.height < 480 && tiny.width == 200,
+          "hint keeps a legible minimum size and stays on screen at 640x480");
+
     DeleteFileW(modIni);
     DeleteFileW(gameIni);
     RemoveDirectoryW(directory);

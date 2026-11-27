@@ -13,6 +13,14 @@ constexpr int kPresent = 15;
 constexpr int kSetTransform = 37;
 constexpr int kSetViewport = 40;
 constexpr DWORD kProjection = 3;
+constexpr DWORD kWorld = 256;
+constexpr int kSetRenderState = 50;
+constexpr int kDrawPrimitive = 70;
+constexpr int kDrawIndexedPrimitive = 71;
+constexpr int kDrawPrimitiveUP = 72;
+constexpr int kDrawIndexedPrimitiveUP = 73;
+constexpr DWORD kZFunc = 23;
+constexpr DWORD kCmpLessEqual = 4, kCmpAlways = 8;
 
 struct PresentParameters {
     UINT BackBufferWidth;
@@ -53,6 +61,12 @@ using Present = HRESULT (WINAPI*)(void*, const RECT*, const RECT*, HWND, const R
 using SetTransform = HRESULT (WINAPI*)(void*, DWORD, const Matrix*);
 using SetViewport = HRESULT (WINAPI*)(void*, const Viewport*);
 using Release = ULONG (WINAPI*)(void*);
+using SetRenderState = HRESULT (WINAPI*)(void*, DWORD, DWORD);
+using DrawPrimitive = HRESULT (WINAPI*)(void*, DWORD, UINT, UINT);
+using DrawIndexedPrimitive = HRESULT (WINAPI*)(void*, DWORD, UINT, UINT, UINT, UINT);
+using DrawPrimitiveUP = HRESULT (WINAPI*)(void*, DWORD, UINT, const void*, UINT);
+using DrawIndexedPrimitiveUP = HRESULT (WINAPI*)(void*, DWORD, UINT, UINT, UINT, const void*, DWORD, const void*,
+                                                 UINT);
 
 template <typename Method>
 Method MethodAt(void* object, int index) {

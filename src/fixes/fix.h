@@ -33,6 +33,11 @@ struct Fix {
     bool (*onProjection)(d3d8::Matrix& m, const d3d8::Viewport& viewport, unsigned width, unsigned height) = nullptr;
     // Process exit, after the engine has shut down. File writes only.
     void (*onDetach)(const FixContext& context) = nullptr;
+    // A draw with an identity world matrix and depth test ALWAYS, which is how the game draws its camera-space HUD
+    // (the engine folds the view into the world matrix, so scene draws never have an identity one). Returns true and
+    // sets `projection` to draw it with another lens; the submitted projection is restored after the draw.
+    bool (*onOverlayDraw)(const d3d8::Matrix& current, unsigned width, unsigned height,
+                          d3d8::Matrix& projection) = nullptr;
 };
 
 extern const Fix* const kFixes[];
