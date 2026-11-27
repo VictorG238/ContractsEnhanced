@@ -1,0 +1,45 @@
+name: Bug report
+description: Something does not work or looks wrong in the game with Contracts Enhanced.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Please attach `contracts-enhanced.log` from the game folder: it says which game version
+        was detected and which fixes were applied. Remove anything you consider private from it first.
+  - type: input
+    id: version
+    attributes:
+      label: Contracts Enhanced version
+      placeholder: "0.4.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: store
+    attributes:
+      label: Game version
+      options:
+        - Steam
+        - GOG
+        - Retail / disc
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: display
+    attributes:
+      label: Resolution, display mode and field of view
+      placeholder: "1920x1080 fullscreen, FOV 120 %, widescreen proportions on"
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and where
+      description: Mission and place, what you expected and what you saw. Screenshots help.
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: contracts-enhanced.log
+      description: Paste the log or attach the file.
+      render: text

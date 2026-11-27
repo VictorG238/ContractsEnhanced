@@ -26,4 +26,6 @@
 | `tools/snapshot_game.py` | Hash-checked working copy of top-level binaries and configs. |
 | `tools/runtime_dump.py` | Read-only module inventory and memory capture inside `samples/local/`. |
 | `tools/watch_values.py` | Read-only pointer-chain polling and wall-clock statistics. |
-| `tools/package_release.py` | Validate and build the Win32 release ZIP and optional Inno Setup installer. |
+| `tools/package_release.py` | Validate and build the Win32 release ZIP and optional Inno Setup installer; `--notes` writes the release notes of the current version from `CHANGELOG.md`. |
+| `installer/ContractsEnhanced.iss` | Inno Setup 6 installer: 14 languages (`installer/lang/*.iss`, `installer/info-*.txt`; Chinese and Hindi message files in `installer/languages/`), artwork from `installer/make_art.ps1`. |
+| `.github/workflows/build.yml` | CI build and tests on every push; a `vX.Y.Z` tag publishes the zip, the installer and `SHA256SUMS.txt` as a GitHub release. |

@@ -1,25 +1,104 @@
-# Contracts Enhanced
+# Contracts Enhanced — widescreen, field-of-view and high-FPS fix for Hitman: Contracts (PC)
 
-Compatibility fixes and engine research for the Windows version of *Hitman: Contracts*. The project follows the development and testing workflow of [Hitman 2 Enhanced](https://github.com/VictorG238/Hitman2Enhanced) and targets Contracts' own executable and renderer.
+By **Aquiles / Victor Baeza** ([@VictorG238](https://github.com/VictorG238)). Sister project of
+[Hitman 2 Enhanced](https://github.com/VictorG238/Hitman2Enhanced).
 
-- F10 settings panel with live Direct3D 8 frame pacing presets, monitor refresh, and unlimited.
-- Experimental correction for the loss of fractional ticks in the game clock on the supported Steam executable.
-- Diagnostics for resolution, projection, and presentation cadence. The tested Steam build already passes custom resolutions through to Direct3D 8.
+**Contracts Enhanced** is a free, open-source fix pack for **Hitman: Contracts** (2004, IO Interactive, Glacier
+engine) on modern Windows 10/11 PCs — Steam version 1.0.0.175. It draws the game in your **screen's proportions
+(16:9, 16:10, ultrawide) instead of stretching the 4:3 image**, adds an adjustable **field of view (FOV)** that really
+shows more of the scene, keeps the **game speed correct** at high frame rates, caps the **FPS** at your monitor's
+refresh rate and adds an **in-game settings panel (F10)** for resolution, display mode, FOV and FPS limit. One-click
+installer in 14 languages, fully uninstallable.
 
-See the [installation guide](docs/INSTALL.md) to install with the Windows wizard or the manual ZIP, and the [fix catalog](docs/FIXES.md) for verification and remaining work. The wizard lets you choose the fixes on install. The manual ZIP enables the panel and leaves the cap and experimental clock fix off by default.
+Nothing in the game is modified on disk: the fixes run in memory through a `d3d8.dll` proxy (Direct3D 8 wrapper)
+while the game is running.
 
-## Build and test
+## What it fixes
 
-Use CMake 3.20+, MSVC with x86 tools and a Windows SDK, and Python 3.10+.
+| Fix | Effect |
+|---|---|
+| `settings` | In-game settings panel (**F10**): resolution, display mode, field of view (70–140 %) and frame-rate limit, with a help line for every row. A hint on the main menu shows where to find it |
+| `framelimit` | Caps the frame rate (default: your monitor's refresh rate; 30–360 FPS or unlimited from the panel) |
+| `timer` | The game clock runs at real speed at any frame rate. Without it game time slows above 60 FPS (0.94x at 240 FPS, 0.70x at 360) and nearly stops above 1024 |
+| `aspect` | Experimental: the 3D view uses your screen's proportions (Hor+) instead of the stretched 4:3 lens. The HUD stays in the corners as in the original game |
+
+A wider field of view or Hor+ also widens what the engine draws: its culling frustum, its level-of-detail angle and
+the clip of openings between rooms follow the view, so walls and buildings at the screen edges are not cut off.
+
+Status of each fix and the evidence behind it: [docs/FIXES.md](docs/FIXES.md). Known problems:
+[docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md).
+
+## Install (players)
+
+1. Download `ContractsEnhanced-Setup-<version>.exe` from the [Releases](../../releases) page.
+2. Run it and choose your language. It explains what it changes, lets you choose the fixes, finds the Steam install
+   of Hitman: Contracts by itself (or lets you pick the folder that contains `HitmanContracts.exe`) and copies
+   `d3d8.dll` and `contracts-enhanced.ini` there.
+3. Start the game as usual and press **F10** in the main menu to choose your resolution, display mode, field of view
+   and frame-rate limit. Resolution and display mode apply after restarting the game.
+
+Uninstall from Windows "Installed apps" (Contracts Enhanced), or delete `d3d8.dll`, `contracts-enhanced.ini` and
+`contracts-enhanced.log` from the game folder. A manual zip (`ContractsEnhanced-<version>.zip`) is also published;
+see [docs/INSTALL.md](docs/INSTALL.md).
+
+No game files are distributed. The engine fixes check the exact game version (SHA-256) and do nothing on an unknown
+one.
+
+## FAQ
+
+**How do I play Hitman: Contracts in widescreen without the stretched image?** Install Contracts Enhanced with the
+"widescreen proportions" option (or set `[aspect] Enabled=1` in `contracts-enhanced.ini`). The view keeps the
+original vertical angle and shows more at the sides.
+
+**Can I change the field of view (FOV)?** Yes, in the F10 panel, from 70 % to 140 %, live. 100 % is the game's own
+horizontal angle (67.4° in the first mission).
+
+**Why does the game run in slow motion at 144 Hz / 240 Hz?** The engine loses a fraction of a clock tick every frame,
+so game time falls behind at high frame rates. The `timer` fix keeps the remainder; `framelimit` caps the frame rate
+at your monitor's refresh rate.
+
+**Does it work with the GOG or disc version?** Only the Steam version 1.0.0.175 has been tested. On another
+`HitmanContracts.exe` the engine fixes detect the difference and stay inactive (safe); the frame-rate limit and the
+settings panel still work. `contracts-enhanced.log` in the game folder says what was detected. Reports are welcome
+(open an issue with your log).
+
+**Does it work with the OpenGL renderer?** No, only with Direct3D (the game's default).
+
+**Is it safe? Does it touch Steam or the copy protection?** No game file is changed and Steam is not touched;
+everything runs in memory and is removed by the uninstaller. The source and the research behind every fix are in this
+repository.
+
+## For developers
+
+This is also a reverse-engineering project: every fix is backed by documented evidence (addresses, hashes, tests and
+in-game observations). Start at [docs/INDEX.md](docs/INDEX.md) and read [CONTRIBUTING.md](CONTRIBUTING.md). AI coding
+agents: [AGENTS.md](AGENTS.md) and the project skills in `.claude/skills/` (same files in `.agents/skills/`).
+
+Requirements: CMake 3.20+, MSVC with x86 tools and a Windows SDK, Python 3.10+ (standard library only), and
+Inno Setup 6 for the installer.
 
 ```powershell
+# Python tools and tests
+python -m unittest discover -s tests
+
+# Native proxy (Win32 - the game is 32-bit), with tests
 cmake -S . -B build -A Win32
 cmake --build build --config Release --parallel 4
 ctest --test-dir build -C Release --output-on-failure
-python -m unittest discover -s tests
-python -I tools/package_release.py
+
+# Release zip and installer (checks the DLL's version, architecture and export first)
+python -I tools/package_release.py --iscc "C:\path\to\ISCC.exe"
+
+# Installer artwork (plain shapes and text, no game assets)
+powershell -NoProfile -ExecutionPolicy Bypass -File installer/make_art.ps1
 ```
 
-To build the optional installer with an existing Inno Setup 6 installation, run `python -I tools/package_release.py --iscc "C:\path\to\ISCC.exe"` after the Release build.
+Pushing a tag `vX.Y.Z` that matches `src/version.h` and a `## X.Y.Z` heading in `CHANGELOG.md` runs the
+[release workflow](.github/workflows/build.yml): build, all tests, zip and installer attached to a GitHub release
+with the changelog section as release notes and a `SHA256SUMS.txt`.
 
-The [knowledge index](docs/INDEX.md) links to the engine findings, local research tools, and contribution workflow. Code and documentation are MIT-licensed. Hitman: Contracts and its assets belong to their respective rights holders. [License](LICENSE)
+## Legal
+
+Code and documentation: [MIT License](LICENSE). Not affiliated with IO Interactive, Eidos or Square Enix. Hitman is a
+trademark of its owners. You need your own copy of the game. This project does not circumvent or modify the game's
+copy protection.

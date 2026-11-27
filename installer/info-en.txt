@@ -1,0 +1,47 @@
+﻿CONTRACTS ENHANCED - WHAT THIS INSTALLER DOES
+=============================================
+
+Unofficial, open-source fixes for Hitman: Contracts (Steam version 1.0.0.175).
+Other versions (retail, GOG) have not been tested: the engine fixes check the
+exact game version and switch themselves off on any other one.
+Author: Aquiles / Victor Baeza - https://github.com/VictorG238
+
+WHAT GETS FIXED (you can switch each one on or off on the next page)
+--------------------------------------------------------------------
+* Settings panel (F10) - an in-game panel to choose resolution, display mode,
+  field of view (70 to 140 %) and frame-rate limit, with a help text for every
+  option. A wider field of view also widens what the engine draws, so walls and
+  buildings at the screen edges are not cut off.
+
+* Frame-rate limit - caps the frame rate at your monitor's refresh rate
+  (or 30 to 360 FPS, or unlimited, from the F10 panel).
+
+* Game clock - the game's clock runs at the correct speed at any frame rate.
+  Originally game time ran slower above 60 FPS (0.94x at 240 FPS, 0.70x at
+  360 FPS) and almost stopped above 1024 FPS.
+
+* Widescreen proportions (experimental) - the 3D view is drawn in your
+  screen's proportions instead of stretching the original 4:3 image, and shows
+  more of the scene at the sides. The HUD stays in the corners as in the
+  original game. Cutscenes and the sniper scope keep the original stretch.
+
+HOW IT WORKS - AND WHAT IT DOES NOT TOUCH
+-----------------------------------------
+* No game file is modified. The fixes run in memory while the game runs,
+  through a d3d8.dll placed next to HitmanContracts.exe (Direct3D 8 proxy).
+* Before changing anything in memory, every engine fix checks the exact game
+  version (SHA-256). On another version it does nothing.
+* It does not touch Steam or the game's copy protection.
+* Files added to the game folder: d3d8.dll, contracts-enhanced.ini (settings)
+  and the folder "Contracts Enhanced Support" (uninstaller, guide, changelog,
+  license). While playing it also writes contracts-enhanced.log. The F10 panel
+  writes your resolution and display mode into HitmanContracts.ini, the game's
+  own settings file.
+
+UNINSTALL
+---------
+Windows Settings > Apps > Installed apps > Contracts Enhanced. All files listed
+above are removed; the game is back to its original state.
+
+Source code, documentation and the evidence behind every fix (MIT license):
+https://github.com/VictorG238/ContractsEnhanced

@@ -1,8 +1,11 @@
+# Build, test and package Contracts Enhanced on every push and pull request. A tag vX.Y.Z (matching src/version.h and a
+# "## X.Y.Z" heading in CHANGELOG.md) also publishes a GitHub release with the zip and the installer.
 name: build
 
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
@@ -22,7 +25,7 @@ jobs:
       - name: Python tests
         run: python -m unittest discover -s tests
 
-      - name: Configure Win32
+      - name: Configure (Win32 - the game is 32-bit)
         run: cmake -S . -B build -A Win32
 
       - name: Build
@@ -31,15 +34,71 @@ jobs:
       - name: Native tests
         run: ctest --test-dir build -C Release --output-on-failure -E "_smoke$"
 
-      - name: Device smoke tests
+      # These create a real Direct3D 8 device; hosted runners have no GPU, so a failure here is reported but does not
+      # block the build (they run on developer machines).
+      - name: Device smoke tests (best effort)
         continue-on-error: true
         run: ctest --test-dir build -C Release --output-on-failure -R "_smoke$"
 
-      - name: Package
-        run: python -I tools/package_release.py
+      # The installer uses the dark wizard style (Inno Setup 6.6+); the runner image may carry an older version.
+      - name: Install Inno Setup 6.7.3
+        id: inno
+        shell: pwsh
+        run: |
+          choco upgrade innosetup --version 6.7.3 -y --no-progress --allow-downgrade
+          $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe") |
+            Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) { throw "ISCC.exe not found" }
+          "iscc=$iscc" >> $env:GITHUB_OUTPUT
+
+      # Checks the DLL's build identifier, architecture and export and the CHANGELOG heading, then writes the zip and
+      # compiles installer/ContractsEnhanced.iss.
+      - name: Package zip and installer
+        id: pkg
+        shell: pwsh
+        run: |
+          python -I tools/package_release.py --iscc "${{ steps.inno.outputs.iscc }}"
+          if ($LASTEXITCODE -ne 0) { throw "packaging failed ($LASTEXITCODE)" }
+          $version = python -I -c "import sys; sys.path.insert(0, 'tools'); import package_release; print(package_release.read_version())"
+          "version=$version" >> $env:GITHUB_OUTPUT
+          if ($env:GITHUB_REF -like 'refs/tags/v*' -and $env:GITHUB_REF_NAME -ne "v$version") {
+            throw "tag $env:GITHUB_REF_NAME does not match src/version.h ($version)"
+          }
+
+      - name: Release notes from CHANGELOG.md
+        shell: pwsh
+        run: python -I tools/package_release.py --notes dist/release-notes.md
 
       - uses: actions/upload-artifact@v4
         with:
-          name: ContractsEnhanced-Win32
-          path: dist/ContractsEnhanced-*.zip
+          name: ContractsEnhanced-${{ steps.pkg.outputs.version }}
+          path: |
+            dist/ContractsEnhanced-${{ steps.pkg.outputs.version }}.zip
+            dist/ContractsEnhanced-Setup-${{ steps.pkg.outputs.version }}.exe
+            dist/release-notes.md
           if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Checksums
+        working-directory: artifacts
+        run: sha256sum ContractsEnhanced-*.zip ContractsEnhanced-Setup-*.exe > SHA256SUMS.txt
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: Contracts Enhanced ${{ github.ref_name }}
+          body_path: artifacts/release-notes.md
+          files: |
+            artifacts/ContractsEnhanced-*.zip
+            artifacts/ContractsEnhanced-Setup-*.exe
+            artifacts/SHA256SUMS.txt

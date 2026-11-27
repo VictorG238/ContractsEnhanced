@@ -1,0 +1,51 @@
+﻿CONTRACTS ENHANCED - O QUE ESTE INSTALADOR FAZ
+==============================================
+
+Correções não oficiais e de código aberto para Hitman: Contracts (versão Steam
+1.0.0.175). Outras versões (disco, GOG) não foram testadas: as correções do
+motor verificam a versão exata do jogo e desligam-se sozinhas em qualquer
+outra.
+Autor: Aquiles / Victor Baeza - https://github.com/VictorG238
+
+O QUE É CORRIGIDO (podes ligar ou desligar cada uma na página seguinte)
+-----------------------------------------------------------------------
+* Painel de definições (F10) - um painel no jogo para escolher a resolução, o
+  modo de ecrã, o campo de visão (de 70 a 140 %) e o limite de FPS, com um
+  texto de ajuda em cada opção. Um campo de visão maior também alarga o que o
+  motor desenha, por isso as paredes e os edifícios nas margens do ecrã não
+  são cortados.
+
+* Limite de FPS - limita os FPS à frequência do teu monitor (ou de 30 a 360
+  FPS, ou sem limite, no painel F10).
+
+* Relógio do jogo - o relógio do jogo anda à velocidade certa com qualquer
+  número de FPS. Originalmente o tempo do jogo andava mais devagar acima de 60
+  FPS (0,94x a 240 FPS, 0,70x a 360 FPS) e quase parava acima de 1024 FPS.
+
+* Proporções panorâmicas (experimental) - a vista 3D é desenhada nas
+  proporções do teu ecrã em vez de esticar a imagem 4:3 original, e mostra mais
+  cena nos lados. O HUD fica nos cantos como no jogo original. As cenas
+  animadas e a mira da espingarda mantêm o esticamento original.
+
+COMO FUNCIONA - E O QUE NÃO TOCA
+--------------------------------
+* Nenhum ficheiro do jogo é alterado. As correções funcionam em memória
+  enquanto o jogo corre, através de um d3d8.dll colocado junto ao
+  HitmanContracts.exe (proxy de Direct3D 8).
+* Antes de alterar seja o que for em memória, cada correção do motor verifica a
+  versão exata do jogo (SHA-256). Noutra versão não faz nada.
+* Não mexe no Steam nem na proteção anticópia do jogo.
+* Ficheiros adicionados à pasta do jogo: d3d8.dll, contracts-enhanced.ini
+  (definições) e a pasta "Contracts Enhanced Support" (desinstalador, guia,
+  registo de alterações, licença). Enquanto jogas também escreve
+  contracts-enhanced.log. O painel F10 guarda a resolução e o modo de ecrã em
+  HitmanContracts.ini, o ficheiro de definições do próprio jogo.
+
+DESINSTALAR
+-----------
+Definições do Windows > Aplicações > Aplicações instaladas > Contracts
+Enhanced. Todos os ficheiros indicados acima são removidos; o jogo volta ao
+estado original.
+
+Código-fonte, documentação e as provas por trás de cada correção (licença MIT):
+https://github.com/VictorG238/ContractsEnhanced

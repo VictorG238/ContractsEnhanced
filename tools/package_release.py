@@ -23,6 +23,20 @@ def read_version(repo: Path = REPO) -> str:
     return match.group(1)
 
 
+def release_notes(version: str, repo: Path = REPO) -> str:
+    """The CHANGELOG.md section of `version` (without its heading), followed by the install instructions."""
+    lines = (repo / "CHANGELOG.md").read_text(encoding="utf-8").splitlines()
+    start = next((i for i, line in enumerate(lines) if line.split()[:2] == ["##", version]), None)
+    if start is None:
+        raise ValueError(f"CHANGELOG.md has no heading for {version}")
+    end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith("## ")), len(lines))
+    body = "\n".join(lines[start + 1:end]).strip()
+    return (f"{body}\n\n## Install\n\n"
+            f"Run `ContractsEnhanced-Setup-{version}.exe` and follow the wizard, or unpack "
+            f"`ContractsEnhanced-{version}.zip` next to `HitmanContracts.exe` (see INSTALL.md inside). "
+            "Supported: Hitman: Contracts, Steam version 1.0.0.175.\n")
+
+
 def build(dll: Path, out_dir: Path, repo: Path = REPO) -> Path:
     version = read_version(repo)
     data = dll.read_bytes()
@@ -59,7 +73,16 @@ def main(argv=None) -> int:
     parser.add_argument("--dll", type=Path, default=REPO / "build" / "Release" / "d3d8.dll")
     parser.add_argument("--out", type=Path, default=REPO / "dist")
     parser.add_argument("--iscc", type=Path, metavar="PATH", help="also build the installer with Inno Setup 6")
+    parser.add_argument("--notes", type=Path, metavar="FILE",
+                        help="only write the release notes of the current version (UTF-8) to FILE")
     args = parser.parse_args(argv)
+    if args.notes is not None:
+        try:
+            args.notes.parent.mkdir(parents=True, exist_ok=True)
+            args.notes.write_text(release_notes(read_version()), encoding="utf-8")
+        except (OSError, ValueError) as exc:
+            parser.exit(1, f"{exc}\n")
+        return 0
     try:
         target = build(args.dll, args.out)
         if args.iscc is not None:

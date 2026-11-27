@@ -58,6 +58,18 @@ class PackageTests(unittest.TestCase):
                     package_release.build(self.dll, self.out, self.repo)
                 self.assertFalse(self.out.exists())
 
+    def test_release_notes_take_only_the_version_section(self):
+        (self.repo / "CHANGELOG.md").write_text(
+            "# Changelog\n\n## 0.2.0\n\n- Newer.\n\n## 0.1.0\n\n- Fixed the clock: 67.4°.\n\n## 0.0.9\n\n- Older.\n",
+            encoding="utf-8")
+        notes = package_release.release_notes("0.1.0", self.repo)
+        self.assertTrue(notes.startswith("- Fixed the clock: 67.4°.\n"))
+        self.assertNotIn("Newer", notes)
+        self.assertNotIn("Older", notes)
+        self.assertIn("ContractsEnhanced-Setup-0.1.0.exe", notes)
+        with self.assertRaisesRegex(ValueError, "heading"):
+            package_release.release_notes("0.1.01", self.repo)
+
     def test_checks_changelog_for_exact_version(self):
         self.write_proxy()
         (self.repo / "CHANGELOG.md").write_bytes(b"## 0.1.01\n")

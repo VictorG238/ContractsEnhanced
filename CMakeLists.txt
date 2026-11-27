@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(ContractsEnhanced VERSION 0.3.0 LANGUAGES CXX)
+project(ContractsEnhanced VERSION 0.4.0 LANGUAGES CXX)
 
 if(NOT WIN32 OR NOT MSVC OR NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
   message(FATAL_ERROR "Contracts Enhanced requires the MSVC Win32 (x86) toolchain")

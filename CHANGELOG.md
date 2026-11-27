@@ -1,7 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
 
+- New installer in 14 languages (English, Spanish, Portuguese, Brazilian Portuguese, German, French, Italian, Russian, Polish, Arabic, Japanese, Simplified and Traditional Chinese, Hindi), with a dark wizard and branded artwork at every display scale, a page that explains exactly what is installed, the game folder page shown on every run (also when updating), a link to the project page, a check for a game folder that cannot be written without administrator rights, and a warning instead of a refusal on an untested game version. Uninstalling now also removes `contracts-enhanced.ini` and `contracts-enhanced.log`, so the game folder is back to its original state.
+- Releases are built and published by GitHub Actions from a version tag.
 - Show an "F10 Contracts Enhanced settings" hint in the bottom-right corner of the main menu, as Hitman 2 Enhanced does on its menus, so the panel can be found. It is lettered like the menu (small capitals, no box, soft shadow), sits on the logo's baseline and scales with the screen height. It is hidden while the panel is open and throughout a mission, including its pause menu, map and inventory.
 - Fix scenery missing at the screen edges with widescreen proportions or a wider field of view (seen in the rain mission). The camera's own clip planes are now widened, not only the copy in the camera packet, so every visibility pass culls with the widened view.
 - Fix distant scenery (such as buildings beyond a fence) missing with widescreen proportions or a wider field of view. The engine's level-of-detail angle now widens with the camera, so distant objects keep their original detail.
