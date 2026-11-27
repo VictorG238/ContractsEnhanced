@@ -1,13 +1,20 @@
-# Contracts Enhanced — widescreen, field-of-view and high-FPS fix for Hitman: Contracts (PC)
+# Contracts Enhanced — Hitman: Contracts widescreen fix, FOV fix and high-FPS fix (PC)
 
 By **Aquiles / Victor Baeza** ([@VictorG238](https://github.com/VictorG238)). Sister project of
 [Hitman 2 Enhanced](https://github.com/VictorG238/Hitman2Enhanced).
 
+[![build](https://github.com/VictorG238/ContractsEnhanced/actions/workflows/build.yml/badge.svg)](https://github.com/VictorG238/ContractsEnhanced/actions/workflows/build.yml)
+[![latest release](https://img.shields.io/github/v/release/VictorG238/ContractsEnhanced)](https://github.com/VictorG238/ContractsEnhanced/releases/latest)
+[![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
+**[Download the latest installer](https://github.com/VictorG238/ContractsEnhanced/releases/latest)**
+
 **Contracts Enhanced** is a free, open-source fix pack for **Hitman: Contracts** (2004, IO Interactive, Glacier
-engine) on modern Windows 10/11 PCs — Steam version 1.0.0.175. It draws the game in your **screen's proportions
-(16:9, 16:10, ultrawide) instead of stretching the 4:3 image**, adds an adjustable **field of view (FOV)** that really
-shows more of the scene, keeps the **game speed correct** at high frame rates, caps the **FPS** at your monitor's
-refresh rate and adds an **in-game settings panel (F10)** for resolution, display mode, FOV and FPS limit. One-click
+engine; sometimes searched as *Hitman 3: Contracts*) on modern Windows 10/11 PCs — Steam version 1.0.0.175. It draws
+the game in your **screen's proportions (16:9, 16:10, 21:9 ultrawide) instead of stretching the 4:3 image**, adds an
+adjustable **field of view (FOV)** that really shows more of the scene, keeps the **game speed correct** at high
+frame rates (**144 Hz, 165 Hz, 240 Hz** monitors), caps the **FPS** at your monitor's refresh rate and adds an
+**in-game settings panel (F10)** for resolution (1080p, 1440p, 4K), display mode, FOV and FPS limit. One-click
 installer in 14 languages, fully uninstallable.
 
 Nothing in the game is modified on disk: the fixes run in memory through a `d3d8.dll` proxy (Direct3D 8 wrapper)
@@ -48,7 +55,14 @@ one.
 
 **How do I play Hitman: Contracts in widescreen without the stretched image?** Install Contracts Enhanced with the
 "widescreen proportions" option (or set `[aspect] Enabled=1` in `contracts-enhanced.ini`). The view keeps the
-original vertical angle and shows more at the sides.
+original vertical angle and shows more at the sides (Hor+), on 16:9, 16:10 and 21:9 ultrawide screens.
+
+**How do I play Hitman: Contracts in 1920x1080, 2560x1440 or 4K?** Press F10 in the main menu, pick the resolution
+and restart the game. The panel writes the standard `Resolution` line of `HitmanContracts.ini` for you.
+
+**Walls or buildings disappear at the edges of the screen with a wider FOV.** That happens with other FOV tweaks
+because the engine still culls with the original angle. Contracts Enhanced widens the engine's culling, level of
+detail and the clipping of openings between rooms together with the view.
 
 **Can I change the field of view (FOV)?** Yes, in the F10 panel, from 70 % to 140 %, live. 100 % is the game's own
 horizontal angle (67.4° in the first mission).
