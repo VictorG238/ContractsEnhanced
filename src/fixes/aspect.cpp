@@ -63,7 +63,7 @@ extern "C" volatile uint32_t g_cameraFovOutput = 0;
 extern "C" uintptr_t g_cameraFovReturn = kPacketFovCopy + sizeof kPacketFovBytes;
 extern "C" uintptr_t g_gameplayCameraVtable = kGameplayCameraVtable;
 // Vertical scale multiplier s for the gameplay camera's packet, which gives the picture the back buffer's proportions.
-// The angle's tangent is widened separately (HorizontalZoom), so the height of view stays the 4:3 lens's (Hor+).
+// The angle's tangent is scaled separately (HorizontalZoom).
 extern "C" volatile float g_cameraAspectScale = 1.0f;
 extern "C" uintptr_t g_cameraAspectReturn = kPacketAspectHook + sizeof kPacketAspectBytes;
 // Gameplay camera packets built so far (render thread only): a mission's scene is being drawn while it advances.
@@ -73,14 +73,14 @@ extern "C" volatile LONG g_gameplayCameraPackets = 0;
 volatile uint32_t g_authoredFovBits = kInvalidInput;
 
 namespace {
-// How much wider the back buffer is than 4:3, with the proportion correction on; 1 without it.
+// How much wider the back buffer is than 16:9, with the proportion correction on; 1 up to 16:9 and without it.
 volatile float g_screenWidening = 1.0f;
 
-// Field of view as tangent factors against the lens the engine would use. 100% keeps the height of view of the authored
-// 4:3 lens; with the proportion correction a wide screen adds the sides without stretching (Hor+). The builder's
-// height is width·(H/W)·helper·s, so the vertical factor against the stock lens is the horizontal one times s. In
-// 16:9 fullscreen that is FovPercent. On 21:9 the helper halves the width, the stock lens cuts the height to half of
-// the 4:3 one, and the factor restores it.
+// Field of view as tangent factors against the lens the engine would use. 100% keeps the authored angle across the
+// screen up to 16:9; the proportion correction then shows less height instead of stretching the picture. Wider screens
+// keep the height of 16:9 and add the sides (Hor+): the authored angle would leave a 21:9 screen 56% of the 4:3 height.
+// The builder's height is width·(H/W)·helper·s, so the vertical factor against the stock lens is the horizontal one
+// times s. Full Hor+ from 4:3 (133% at 16:9) was the default for a short time; the owner found it too wide.
 double HorizontalZoom(int percent) { return percent / 100.0 * g_screenWidening; }
 double HorizontalZoom() { return HorizontalZoom(GetFovPercent()); }
 double VerticalZoom() { return HorizontalZoom() * g_cameraAspectScale; }
@@ -367,7 +367,7 @@ bool AspectCorrectionEnabled() { return g_correct.load(std::memory_order_relaxed
 
 void SetCameraScreen(unsigned helperWidth, unsigned helperHeight, unsigned width, unsigned height) {
     const float scale = AspectScale(helperWidth, helperHeight);
-    const float widening = static_cast<float>(0.75 * width / height);
+    const float widening = std::max(1.0f, static_cast<float>(9.0 / 16.0 * width / height));
     if (FloatBits(g_cameraAspectScale) == FloatBits(scale) && FloatBits(g_screenWidening) == FloatBits(widening)) return;
     g_cameraAspectScale = scale;
     g_screenWidening = widening;

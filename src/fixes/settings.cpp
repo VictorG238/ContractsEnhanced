@@ -259,8 +259,8 @@ constexpr const wchar_t* kRowLabels[] = {L"Resolution", L"Display mode", L"Field
 constexpr const wchar_t* kRowHelp[] = {
     L"Screen resolution written to HitmanContracts.ini. Takes effect after restarting the game.",
     L"Fullscreen or windowed, written to HitmanContracts.ini. Takes effect after restarting the game.",
-    L"Gameplay camera in missions. 100% is the game's own height of view; widescreen proportions add more at the "
-    L"sides. Higher values show more all around. Applies immediately.",
+    L"Gameplay camera in missions. Default: 100%, the game's normal angle. Higher values show more all around. "
+    L"Applies immediately.",
     L"Caps the frame rate. Default: monitor refresh. Unlimited is not recommended: some game timing still "
     L"depends on the frame rate.",
     L"Field of view 100% and frame rate limit at monitor refresh. Resolution and display mode stay as they are.",

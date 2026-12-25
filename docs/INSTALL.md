@@ -33,11 +33,11 @@ choices. Uninstall from Windows Settings > Apps > Installed apps > Contracts Enh
 | Section and key | Values |
 |---|---|
 | `[settings] Enabled` | `1` enables the F10 panel. It also enables the frame-rate limit and the field of view that the panel controls. |
-| `[settings] FovPercent` | Field of view in percent of the game's own, `70`–`140` (default `100`). `100` keeps the game's height of view; `[aspect]` adds the sides of a wide screen. Set live from the panel. |
+| `[settings] FovPercent` | Field of view in percent of the game's own, `70`–`140` (default `100`). `100` is the game's normal angle across the screen; with `[aspect]`, screens wider than 16:9 show more at the sides. Set live from the panel. |
 | `[framelimit] Enabled` | `1` enables the frame-rate cap, `0` leaves the native cadence (unless the panel is enabled). |
 | `[framelimit] MaxFps` | `0` (default): the monitor refresh rate, with a 60 FPS fallback. `-1`: unlimited. Otherwise a fixed value clamped to 15–1000. |
 | `[timer] Enabled` | `1` (default) keeps game time at real speed above 60 FPS on the supported build, `0` uses the native truncating clock. |
-| `[aspect] Enabled` | `1` draws the 3D view in the screen's proportions (Hor+) instead of the stretched 4:3 lens. Experimental, `0` by default. |
+| `[aspect] Enabled` | `1` draws the 3D view in the screen's proportions instead of the stretched 4:3 lens. Experimental, `0` by default. |
 | `[twosided] Enabled` | `1` draws the far half of the fence around the tree outside the asylum (mission `C01-1`), which the original game leaves out. `0` by default. |
 | `[scroll] Enabled` | `1` moves scrolling textures, such as the rain running down the main menu's window, which Direct3D draws still. `0` by default. |
 | `[menulight] Enabled` | `1` gives the main menu's lamp its warm colour, as in the OpenGL renderer. Steam 1.0.0.175 only. `0` by default. |
@@ -58,7 +58,7 @@ arrow keys and Enter; F10 or Escape closes it. The game keeps running while the 
 
 - **Resolution** and **display mode** are written to `HitmanContracts.ini` (the game's own settings file) and apply
   after restarting the game. The original lines are kept in `[original]` of `contracts-enhanced.ini`.
-- **Field of view** applies live in missions, from 70 % to 140 %. 100 % is the game's own height of view; with widescreen proportions, wider screens show more at the sides.
+- **Field of view** applies live in missions, from 70 % to 140 %. The default, 100 %, is the game's normal angle across the screen (67° in the first mission). With widescreen proportions a 16:9 screen then shows less at the top and bottom than the stretched original; 135 % brings that height back and shows more at the sides.
 - **Frame rate limit** applies live: monitor refresh, 30, 60, 75, 90, 120, 144, 165, 240, 360 or unlimited.
 - **Restore defaults** sets the field of view to 100 % and the limit to the monitor refresh rate.
 

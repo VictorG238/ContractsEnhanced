@@ -27,7 +27,7 @@ while the game is running.
 | `settings` | In-game settings panel (**F10**): resolution, display mode, field of view (70–140 %) and frame-rate limit, with a help line for every row. A hint on the main menu shows where to find it |
 | `framelimit` | Caps the frame rate (default: your monitor's refresh rate; 30–360 FPS or unlimited from the panel) |
 | `timer` | The game clock runs at real speed at any frame rate. Without it game time slows above 60 FPS (0.94x at 240 FPS, 0.70x at 360) and nearly stops above 1024 |
-| `aspect` | Experimental: the 3D view uses your screen's proportions (Hor+) instead of the stretched 4:3 lens. The HUD stays in the corners as in the original game |
+| `aspect` | Experimental: the 3D view uses your screen's proportions instead of the stretched 4:3 lens. The HUD stays in the corners as in the original game |
 | `twosided` | Draws the whole fence around the tree outside the asylum; the original leaves out its far half. Off by default (`[twosided] Enabled=1` in `contracts-enhanced.ini`) |
 | `scroll` | Moves scrolling textures, such as the rain on the windows of the main menu, the manor and the red-lit shop in Rotterdam, which Direct3D draws still. In the main menu, the rain's light on the floor runs at the window's speed. Off by default (`[scroll] Enabled=1`) |
 | `menulight` | Gives the main menu's lamp its warm colour, as in the OpenGL renderer, and keeps the blue beam of the lightning. Off by default (`[menulight] Enabled=1`) |
@@ -69,7 +69,7 @@ while the game is running.
 
 ![Two missions at 1920x1080: the original game stretches its 4:3 picture and widens Agent 47, Contracts Enhanced keeps the proportions and shows more at both sides](docs/images/fov-before-after.jpg)
 
-*`aspect` at 100 % field of view, original game on the left, same cameras on the right. The dashed lines mark where the original view ends.*
+*`aspect` with the field of view raised to 133 %, original game on the left, same cameras on the right. The dashed lines mark where the original view ends. The default, 100 %, keeps the original 67° across.*
 
 A wider field of view or Hor+ also widens what the engine draws: its culling frustum, its level-of-detail angle and
 the clip of openings between rooms follow the view, so walls and buildings at the screen edges are not cut off.
@@ -97,7 +97,8 @@ one.
 
 **How do I play Hitman: Contracts in widescreen without the stretched image?** Install Contracts Enhanced with the
 "widescreen proportions" option (or set `[aspect] Enabled=1` in `contracts-enhanced.ini`). The view keeps the
-original vertical angle and shows more at the sides (Hor+), on 16:9, 16:10 and 21:9 ultrawide screens.
+game's normal angle across 16:9 and 16:10 screens; 21:9 ultrawide screens show more at the sides. For more at the
+sides on any screen, raise the field of view in the F10 panel.
 
 **How do I play Hitman: Contracts in 1920x1080, 2560x1440 or 4K?** Press F10 in the main menu, pick the resolution
 and restart the game. The panel writes the standard `Resolution` line of `HitmanContracts.ini` for you.
@@ -106,8 +107,8 @@ and restart the game. The panel writes the standard `Resolution` line of `Hitman
 because the engine still culls with the original angle. Contracts Enhanced widens the engine's culling, level of
 detail and the clipping of openings between rooms together with the view.
 
-**Can I change the field of view (FOV)?** Yes, in the F10 panel, from 70 % to 140 %, live. 100 % is the game's own
-height of view. With `aspect` on, a 16:9 screen then shows 83° across instead of 67° (first mission).
+**Can I change the field of view (FOV)?** Yes, in the F10 panel, from 70 % to 140 %, live. The default,
+100 %, is the game's normal angle: 67° across in the first mission. 135 % shows 84°.
 
 **Why does the game run in slow motion at 144 Hz / 240 Hz?** The engine loses a fraction of a clock tick every frame,
 so game time falls behind at high frame rates. The `timer` fix keeps the remainder; `framelimit` caps the frame rate

@@ -6,15 +6,15 @@
 // camera (vtable 0x7207b0, installed by its constructor at 0x4ee770), is changed; menu and other cameras keep theirs.
 //
 // Field of view: 0x623a81 copies the angle ([camera+0x58] -> [packet+0x104]); its tangent is scaled by FovPercent.
-// Aspect (Hor+): the builder's vertical extent is tan(fov/2)·near·0.75·[packet+0x124] at full viewport, a 4:3 lens
-// on any screen. With [aspect] Enabled=1, [packet+0x124] is multiplied by s = (4/3)·h/w (w, h: the helper's inputs) after
-// 0x623b25 and the angle's tangent by the back buffer's 0.75·W/H, so the height of view stays the 4:3 lens's and the
-// sides widen to the screen. The HUD, drawn with the gameplay camera at fixed vertical positions, stays on screen.
+// Aspect: the builder's vertical extent is tan(fov/2)·near·0.75·[packet+0x124] at full viewport, a 4:3 lens on any
+// screen. With [aspect] Enabled=1, [packet+0x124] is multiplied by s = (4/3)·h/w (w, h: the helper's inputs) after
+// 0x623b25, which gives the picture the screen's proportions. On back buffers wider than 16:9 the angle's tangent is
+// also multiplied by (9/16)·W/H, so they add sides instead of losing height. The HUD keeps its own lens (HudProjection).
 // Clip planes: the packet's frustum planes (+0x30, camera space) come from the camera, built for the authored angle,
-// and culling uses them. The same 0x623b25 stub divides their x by the horizontal widening and y by the vertical one,
-// for the field of view and for Hor+; without it the widened sides were left empty. Earlier attempts failed in the
-// game: a D3D-only correction left skinned characters uncorrected while held weapons were corrected, and narrowing
-// the vertical (Vert-) pushed the HUD below the screen. No D3D matrix is changed.
+// and culling uses them. The same 0x623b25 stub divides their x by the horizontal factor and y by the vertical one;
+// without it the widened sides were left empty. Earlier attempts failed in the game: a D3D-only correction left skinned
+// characters uncorrected while held weapons were corrected, and a smaller height without the HUD's own lens pushed the
+// HUD below the screen. No D3D matrix of the 3D scene is changed.
 #pragma once
 
 #include <cstdint>

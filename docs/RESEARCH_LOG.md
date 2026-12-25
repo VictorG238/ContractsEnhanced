@@ -310,6 +310,7 @@ Question: why the owner sees a cramped, "square" view at 1920×1080 with `aspect
 Setup: isolated copy, 1280×720 window (1280×540 for 21:9), `aspect` and `settings` on. The edge test uses `PostFilterLOD 0` and `WeatherEffects 0`, levels the gameplay camera and turns it on the spot in 12 steps of 30° (test aid: camera matrix overridden in process memory). Every direction outside the original 4:3 view is compared with the same direction near the centre of the next view. As a control, the same process then gets the stock frustum builder, portal calls and level-of-detail angle back, and the turn is repeated.
 
 - `CONFIRMED` cause: since 2026-11-26, 100% kept the authored 67.4° across the wide screen and cut the height of view to 75% at 16:9. The README, the INI and the installer already promised the original height.
+- Later the same day the owner found the new default too wide, so 100% is the authored angle again and what this experiment calls 100% is now 133% (see [`aspect`](FIXES.md#aspect)). The percentages below are the old ones.
 - `CONFIRMED` after the change, at 16:9 and 100%: `m11=1.124578 m22=1.999249`, 83.3° across and 53.1° high.
 - `CONFIRMED` no scenery is missing at 140%, 102.5° across. Share of 12-pixel blocks that differ, with the fix and in the control:
 

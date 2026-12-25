@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Fix the cramped view with widescreen proportions. At 100% the field of view now keeps the original height of view and shows more at the sides (83° across at 16:9 instead of 67°). 0.4.0 kept the 4:3 width and cut the top and bottom instead. A saved value keeps its number; at 16:9, 75% gives the 0.4.0 view.
+- Fix the cramped view on screens wider than 16:9 with widescreen proportions. They now keep the height of view of 16:9 and show more at the sides: at 21:9, 100% is 84° across instead of 67°. Up to 16:9 nothing changes: 100% is still the game's normal angle, 67° in the first mission. The panel's help line now names the default.
 - Add the `twosided` fix, off by default. It draws the far half of the fence around the tree outside the asylum (mission `C01-1`), which the original game leaves out. No other surface changes.
 - Add the `scroll` fix, off by default. It moves the textures a level sets in motion, such as the rain on the windows of the main menu, the manor and the red-lit shop in mission `C06-2`. The game's Direct3D renderer calculates the movement but never switches it on. In the main menu, the rain's light on the floor runs at the same speed as the rain on the window.
 - Add the `menulight` fix, off by default. It keeps the main menu's lamp in its warm colour, as the OpenGL renderer shows it, together with the blue beam of the lightning. Missions keep their colours.
