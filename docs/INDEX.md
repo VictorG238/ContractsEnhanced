@@ -26,6 +26,7 @@
 | [EXP-008](RESEARCH_LOG.md#exp-008--main-menu-light-and-rain-vd-01) | The main menu's beam, colour tables and still rain, and why textures do not scroll in Direct3D. |
 | [EXP-009](RESEARCH_LOG.md#exp-009--slaughterhouse-smoke-and-blue-room-vd-02-vd-03) | The slaughterhouse's grey smoke, the colour tables of every mission, and the halo of the blue tubes. |
 | [EXP-010](RESEARCH_LOG.md#exp-010--stepped-light-beam-in-the-club-vd-09) | The club's stepped light beam, and how `DisableDXT` reduces every compressed texture to 16 bits. |
+| [EXP-011](RESEARCH_LOG.md#exp-011--widescreen-view-and-its-edges) | The cramped widescreen view, and a turn-on-the-spot test for scenery missing at the screen edges. |
 
 | Tool | Purpose |
 |---|---|

@@ -83,7 +83,7 @@ because the engine still culls with the original angle. Contracts Enhanced widen
 detail and the clipping of openings between rooms together with the view.
 
 **Can I change the field of view (FOV)?** Yes, in the F10 panel, from 70 % to 140 %, live. 100 % is the game's own
-horizontal angle (67.4° in the first mission).
+height of view. With `aspect` on, a 16:9 screen then shows 83° across instead of 67° (first mission).
 
 **Why does the game run in slow motion at 144 Hz / 240 Hz?** The engine loses a fraction of a clock tick every frame,
 so game time falls behind at high frame rates. The `timer` fix keeps the remainder; `framelimit` caps the frame rate

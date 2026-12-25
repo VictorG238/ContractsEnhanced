@@ -7,9 +7,9 @@
 //
 // Field of view: 0x623a81 copies the angle ([camera+0x58] -> [packet+0x104]); its tangent is scaled by FovPercent.
 // Aspect (Hor+): the builder's vertical extent is tan(fov/2)·near·0.75·[packet+0x124] at full viewport, a 4:3 lens
-// on any screen. With [aspect] Enabled=1, [packet+0x124] is multiplied by s = (4/3)·h/w after 0x623b25 and the angle's
-// tangent by 1/s, so the vertical extent stays at the stock value and the horizontal one widens to the screen. The
-// HUD, drawn with the gameplay camera at fixed vertical positions, stays on screen.
+// on any screen. With [aspect] Enabled=1, [packet+0x124] is multiplied by s = (4/3)·h/w (w, h: the helper's inputs) after
+// 0x623b25 and the angle's tangent by the back buffer's 0.75·W/H, so the height of view stays the 4:3 lens's and the
+// sides widen to the screen. The HUD, drawn with the gameplay camera at fixed vertical positions, stays on screen.
 // Clip planes: the packet's frustum planes (+0x30, camera space) come from the camera, built for the authored angle,
 // and culling uses them. The same 0x623b25 stub divides their x by the horizontal widening and y by the vertical one,
 // for the field of view and for Hor+; without it the widened sides were left empty. Earlier attempts failed in the
@@ -54,7 +54,9 @@ const char* PatchFrustumSlot(volatile long* slot, uintptr_t original, uintptr_t 
 // whose angle [+0x104] is the one the FOV stub produced; the HUD's own calls to 0x623f20 are not redirected.
 void WidenPortalPoint(const uint8_t* packet, float* out);
 bool AspectCorrectionEnabled();
-void SetAspectBackBuffer(unsigned width, unsigned height);  // updates the engine-side scale
+void SetAspectBackBuffer(unsigned width, unsigned height);  // updates the engine-side scales
+// Sets both scales from the aspect helper's inputs (see AspectScale) and the back buffer the picture is drawn to.
+void SetCameraScreen(unsigned helperWidth, unsigned helperHeight, unsigned width, unsigned height);
 // For a HUD draw (identity world, depth test ALWAYS) under the corrected gameplay lens, whose m22/m11 equals the back
 // buffer's W/H: the stock lens, so the HUD keeps its original screen placement. False for any other projection.
 bool HudProjection(const d3d8::Matrix& current, unsigned width, unsigned height, d3d8::Matrix& projection);

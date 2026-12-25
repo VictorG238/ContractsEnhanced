@@ -33,7 +33,7 @@ choices. Uninstall from Windows Settings > Apps > Installed apps > Contracts Enh
 | Section and key | Values |
 |---|---|
 | `[settings] Enabled` | `1` enables the F10 panel. It also enables the frame-rate limit and the field of view that the panel controls. |
-| `[settings] FovPercent` | Field of view in percent of the game's own horizontal angle, `70`–`140` (default `100`). Set live from the panel. |
+| `[settings] FovPercent` | Field of view in percent of the game's own, `70`–`140` (default `100`). `100` keeps the game's height of view; `[aspect]` adds the sides of a wide screen. Set live from the panel. |
 | `[framelimit] Enabled` | `1` enables the frame-rate cap, `0` leaves the native cadence (unless the panel is enabled). |
 | `[framelimit] MaxFps` | `0` (default): the monitor refresh rate, with a 60 FPS fallback. `-1`: unlimited. Otherwise a fixed value clamped to 15–1000. |
 | `[timer] Enabled` | `1` (default) keeps game time at real speed above 60 FPS on the supported build, `0` uses the native truncating clock. |
@@ -54,7 +54,7 @@ arrow keys and Enter; F10 or Escape closes it. The game keeps running while the 
 
 - **Resolution** and **display mode** are written to `HitmanContracts.ini` (the game's own settings file) and apply
   after restarting the game. The original lines are kept in `[original]` of `contracts-enhanced.ini`.
-- **Field of view** applies live in missions, from 70 % to 140 %. 100 % is the game's own horizontal angle.
+- **Field of view** applies live in missions, from 70 % to 140 %. 100 % is the game's own height of view; with widescreen proportions, wider screens show more at the sides.
 - **Frame rate limit** applies live: monitor refresh, 30, 60, 75, 90, 120, 144, 165, 240, 360 or unlimited.
 - **Restore defaults** sets the field of view to 100 % and the limit to the monitor refresh rate.
 

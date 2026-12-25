@@ -301,3 +301,32 @@ Setup: as in EXP-009, camera at 1450,400,1950 looking at 1430,130,1150.
 `OPEN`: normal play, and whether other defects of the list come from the reduced textures.
 
 Raw data: `samples/local/exp-010/` (not in the repository).
+
+## EXP-011 · Widescreen view and its edges
+
+Question: why the owner sees a cramped, "square" view at 1920×1080 with `aspect` on and the field of view at 100% (2026-12-25), and whether a wider one still loses scenery at the edges.
+
+Setup: isolated copy, 1280×720 window (1280×540 for 21:9), `aspect` and `settings` on. The edge test uses `PostFilterLOD 0` and `WeatherEffects 0`, levels the gameplay camera and turns it on the spot in 12 steps of 30° (test aid: camera matrix overridden in process memory). Every direction outside the original 4:3 view is compared with the same direction near the centre of the next view. As a control, the same process then gets the stock frustum builder, portal calls and level-of-detail angle back, and the turn is repeated.
+
+- `CONFIRMED` cause: since 2026-11-26, 100% kept the authored 67.4° across the wide screen and cut the height of view to 75% at 16:9. The README, the INI and the installer already promised the original height.
+- `CONFIRMED` after the change, at 16:9 and 100%: `m11=1.124578 m22=1.999249`, 83.3° across and 53.1° high.
+- `CONFIRMED` no scenery is missing at 140%, 102.5° across. Share of 12-pixel blocks that differ, with the fix and in the control:
+
+| Mission | With the fix | Stock culling |
+|---|---|---|
+| `C01-1` | 0.0% | 3.3% |
+| `C02-1` | 0.1% | 1.0% |
+| `C03-1` | 0.4% | 5.0% |
+| `C06-2` | 0.2% | 11.6% |
+| `C08-1` | 0.6% | 9.7% |
+| `C09-1` | 0.9% | 10.0% |
+| `C03-1`, 21:9 window, 117.9° across | 2.0% | 8.9% |
+| `C09-1` at 100% | 0.0% | 2.5% |
+
+- `C08-1` and the last two rows were measured with the final build. The others ran before the scales were separated, at 106.2° across. The largest remaining differences were looked at: smoke, fog that thins towards the edges, rain on water and people walking. In the control whole walls, a river bank and a cable reel are missing.
+- `CONFIRMED` in the 21:9 window: the first version kept part of the cut (58.7° high at 140%), because the scale s follows the engine's aspect helper and not the back buffer. The final one gives 70.0°, as at 16:9.
+- `CONFIRMED` in `C02-1`, `C03-1` and `C08-1` at 16:9: the health meter and the information band stay in place.
+
+`OPEN`: normal play, first-person and scope views, cutscenes, and very wide screens in fullscreen.
+
+Raw data: `samples/local/exp-011/` (not in the repository).

@@ -179,6 +179,10 @@ int main() {
 
     Check(std::fabs(FovDegrees(100) - 67.40) < 1e-9 && std::fabs(FovDegrees(135) - 84.0) < 0.05,
           "before any gameplay camera, the label uses the first mission's authored 67.4 degrees");
+    SetCameraScreen(1920, 1080, 1920, 1080);
+    Check(std::fabs(FovDegrees(100) - 83.29) < 0.01 && std::fabs(FovDegrees(75) - 67.40) < 1e-4,
+          "at 16:9 the label shows the angle across the wide screen");
+    SetCameraScreen(4, 3, 4, 3);
     SetFovPercent(500);
     Check(GetFovPercent() == kFovMax, "field of view clamps to 140%");
     SetFovPercent(10);
@@ -277,50 +281,62 @@ int main() {
     };
     SetField<float>(camera, 0x6c, 2.5f);
     resetPacket();
-    g_cameraAspectScale = AspectScale(1920, 1080);
+    SetCameraScreen(1920, 1080, 1920, 1080);
     SetFovPercent(kFovDefault);  // refreshes the adjustment flag
     const float xmm0After = RunKeepingXmm0(aspectSite, camera, packet, 7.25f);
     Check(std::fabs(Field<float>(packet, 0x124) - 0.75f) < 1e-6f && Field<float>(packet, 0xf0) == 2.5f,
           "the gameplay camera's vertical scale becomes 0.75 at 16:9 and the original copy still runs");
-    // 100% keeps the authored horizontal angle; at 16:9 the vertical extent becomes 0.75 of the 4:3 lens's.
+    // 100% keeps the original vertical view; at 16:9 the sides show 4/3 of the 4:3 lens's width.
     // A plane's |z/n| ratio is the half-angle's tangent, so it scales with the tangent factor.
-    Check(std::fabs(tangent(2, 0) - 0.5548 / 0.8320) < 1e-5 && std::fabs(tangent(3, 0) - 0.5548 / 0.8320) < 1e-5 &&
-              std::fabs(tangent(5, 1) - 0.4720 / 0.8816 * 0.75) < 1e-5 && Field<float>(packet, 0x30 + 16 + 12) == 30000.0f,
-          "16:9 at 100% keeps the side clip planes, narrows the vertical ones to 0.75 and keeps the far plane");
+    Check(std::fabs(tangent(2, 0) - 0.5548 / 0.8320 * 4 / 3) < 1e-5 &&
+              std::fabs(tangent(3, 0) - 0.5548 / 0.8320 * 4 / 3) < 1e-5 &&
+              std::fabs(tangent(5, 1) - 0.4720 / 0.8816) < 1e-5 && Field<float>(packet, 0x30 + 16 + 12) == 30000.0f,
+          "16:9 at 100% widens the side clip planes by 4/3 and keeps the vertical ones and the far plane");
     Check(xmm0After == 7.25f, "the packet stub preserves XMM0");
     resetPacket();
     SetFovPercent(140);
     RunPacketCopy(aspectSite, camera, packet);
-    Check(std::fabs(tangent(2, 0) - 0.5548 / 0.8320 * 1.4) < 1e-5 &&
-              std::fabs(tangent(4, 1) - 0.4720 / 0.8816 * 1.4 * 0.75) < 1e-5,
-          "140% at 16:9 widens the side planes by 1.4 and the vertical ones by 1.4 x 0.75");
+    Check(std::fabs(tangent(2, 0) - 0.5548 / 0.8320 * 1.4 * 4 / 3) < 1e-5 &&
+              std::fabs(tangent(4, 1) - 0.4720 / 0.8816 * 1.4) < 1e-5,
+          "140% at 16:9 widens the side planes by 1.4 x 4/3 and the vertical ones by 1.4");
     resetPacket();
     SetField<uintptr_t>(camera, 0, 0x727268);
     RunPacketCopy(aspectSite, camera, packet);
     Check(Field<float>(packet, 0x124) == 1.0f && std::memcmp(packet + 0x30, planes, sizeof planes) == 0,
           "other cameras keep their vertical scale and planes");
     SetField<uintptr_t>(camera, 0, kGameplayCameraVtable);
-    g_cameraAspectScale = 1.0f;
+    SetCameraScreen(4, 3, 4, 3);
     SetFovPercent(kFovDefault);
     RunPacketCopy(aspectSite, camera, packet);
     Check(Field<float>(packet, 0x124) == 1.0f && std::memcmp(packet + 0x30, planes, sizeof planes) == 0,
           "the stock lens leaves the packet unchanged");
 
-    // Proportions: at 100% the angle stays the authored one (the game's own horizontal view), and the packet's vertical
-    // scale s gives the vertical extent tan·0.75·s, the 16:9 proportion of that angle; 125% is the old Hor+ view.
-    g_cameraAspectScale = AspectScale(1920, 1080);
-    SetFovPercent(kFovDefault);  // also invalidates the cached conversion
+    // Proportions (Hor+) through the builder: half-width tan(angle/2), half-height tan(angle/2)·(H/W)·helper·scale. At
+    // 100% the height stays the 4:3 lens's on every screen. The helper's inputs w, h are the back buffer in fullscreen,
+    // with the width halved or divided by 3 on very wide screens, and the desktop's work area in a window.
     SetField<uint32_t>(camera, 0x58, authoredBits);
-    RunPacketCopy(fovSite, camera, packet);
-    Check(Field<uint32_t>(packet, 0x104) == authoredBits, "16:9 at 100% keeps the authored horizontal angle");
-    SetFovPercent(133);
-    RunPacketCopy(fovSite, camera, packet);
-    const double widened = std::tan(Field<float>(packet, 0x104) / 2.0);
-    Check(std::fabs(widened - std::tan(authored / 2.0) * 1.33) < 1e-6 &&
-              std::fabs(widened * 0.75 * g_cameraAspectScale - std::tan(authored / 2.0) * 0.75 * 0.9975) < 1e-6,
-          "133% at 16:9 widens the horizontal tangent by 1.33 and nearly restores the 4:3 lens's vertical extent");
+    struct Screen { unsigned w, h, W, H, divisor; const char* what; };
+    for (const Screen& screen : {Screen{1920, 1080, 1920, 1080, 1, "16:9 keeps the original height of view"},
+                                 Screen{1920, 1200, 1920, 1200, 1, "16:10 keeps the original height of view"},
+                                 Screen{3440, 1440, 3440, 1440, 2, "21:9 fullscreen keeps the original height of view"},
+                                 Screen{5760, 1080, 5760, 1080, 3, "three monitors keep the original height of view"},
+                                 Screen{1920, 1057, 1280, 540, 1, "a 21:9 window keeps the original height of view"}}) {
+        SetCameraScreen(screen.w, screen.h, screen.W, screen.H);
+        SetFovPercent(kFovDefault);
+        RunPacketCopy(fovSite, camera, packet);
+        const double halfWidth = std::tan(Field<float>(packet, 0x104) / 2.0);
+        const double helper = 0.75 * (screen.w / screen.divisor) / screen.h;
+        const double halfHeight = halfWidth * screen.H / screen.W * helper * g_cameraAspectScale;
+        Check(std::fabs(halfHeight - std::tan(authored / 2.0) * 0.75) < 1e-5 &&
+                  std::fabs(halfWidth / halfHeight - double(screen.W) / screen.H) < 1e-5,
+              screen.what);
+    }
+    SetCameraScreen(1024, 768, 1024, 768);
     SetFovPercent(kFovDefault);
-    g_cameraAspectScale = 1.0f;
+    RunPacketCopy(fovSite, camera, packet);
+    Check(Field<uint32_t>(packet, 0x104) == authoredBits, "4:3 at 100% keeps the authored angle");
+    SetFovPercent(kFovDefault);
+    SetCameraScreen(4, 3, 4, 3);
     SetFovPercent(kFovDefault);
 
     // Camera frustum wrapper: the vtable slot is swapped only while it holds the builder; the builder runs with its
@@ -342,22 +358,22 @@ int main() {
         const auto planeLength = [&](int i) {
             return std::sqrt(plane(i, 0) * plane(i, 0) + plane(i, 1) * plane(i, 1) + plane(i, 2) * plane(i, 2));
         };
-        g_cameraAspectScale = AspectScale(1920, 1080);
+        SetCameraScreen(1920, 1080, 1920, 1080);
         SetFovPercent(kFovDefault);  // refreshes the adjustment flag
         reinterpret_cast<FrustumBuild>(static_cast<uintptr_t>(slot))(frustumCamera, nullptr, 1, 2, 3, 4, 5, 6);
         Check(g_builderArgs[0] == 1 && g_builderArgs[5] == 6, "the builder receives its six arguments in order");
-        Check(std::fabs(planeTangent(2, 0) - 0.5548 / 0.8320) < 1e-4 &&
-                  std::fabs(planeTangent(3, 0) - 0.5548 / 0.8320) < 1e-4 &&
-                  std::fabs(planeTangent(5, 1) - 0.4720 / 0.8816 * 0.75) < 1e-4,
-              "16:9 at 100% keeps the camera's side planes and narrows the vertical ones to 0.75");
+        Check(std::fabs(planeTangent(2, 0) - 0.5548 / 0.8320 * 4 / 3) < 1e-4 &&
+                  std::fabs(planeTangent(3, 0) - 0.5548 / 0.8320 * 4 / 3) < 1e-4 &&
+                  std::fabs(planeTangent(5, 1) - 0.4720 / 0.8816) < 1e-4,
+              "16:9 at 100% widens the camera's side planes by 4/3 and keeps the vertical ones");
         Check(std::fabs(planeLength(2) - 1.0f) < 1e-5f && std::fabs(planeLength(4) - 1.0f) < 1e-5f &&
                   plane(1, 3) == 30000.0f && plane(0, 3) == -1.0f,
               "the camera's planes stay normalized and near and far are unchanged");
         SetFovPercent(140);
         reinterpret_cast<FrustumBuild>(static_cast<uintptr_t>(slot))(frustumCamera, nullptr, 1, 2, 3, 4, 5, 6);
-        Check(std::fabs(planeTangent(2, 0) - 0.5548 / 0.8320 * 1.4) < 1e-4 &&
-                  std::fabs(planeTangent(4, 1) - 0.4720 / 0.8816 * 1.4 * 0.75) < 1e-4,
-              "140% widens the camera's planes once per build: 1.4 horizontally, 1.4 x 0.75 vertically");
+        Check(std::fabs(planeTangent(2, 0) - 0.5548 / 0.8320 * 1.4 * 4 / 3) < 1e-4 &&
+                  std::fabs(planeTangent(4, 1) - 0.4720 / 0.8816 * 1.4) < 1e-4,
+              "140% widens the camera's planes once per build: 1.4 x 4/3 horizontally, 1.4 vertically");
         const float stockScale = 0.5f * 0.8320f / 0.5548f;
         Check(Field<float>(frustumCamera, 0x54) == stockScale && Field<float>(frustumCamera, 0x3c) == 1.0f,
               "the frustum wrapper leaves the camera's screen mapping stock (the HUD is placed with it)");
@@ -367,13 +383,19 @@ int main() {
             g_cameraFovOutput = 0x3f9c61aa;
             SetField<uint32_t>(portalPacket, 0x104, 0x3f9c61aa);
             float corner[3] = {0.5f, -0.25f, 10.0f};
-            WidenPortalPoint(portalPacket, corner);  // 140% at 16:9: kx 1.4, ky 1.05
-            Check(std::fabs(corner[0] - 0.7f) < 1e-6f && std::fabs(corner[1] + 0.2625f) < 1e-6f && corner[2] == 10.0f,
-                  "a portal corner of the gameplay packet widens by 1.4 and 1.05, z unchanged");
-            SetFovPercent(kFovDefault);  // 100% at 16:9: kx 1, ky 0.75, so nothing widens
+            WidenPortalPoint(portalPacket, corner);  // 140% at 16:9: kx 1.4 x 4/3, ky 1.4
+            Check(std::fabs(corner[0] - 0.5f * 1.4f * 4 / 3) < 1e-6f && std::fabs(corner[1] + 0.35f) < 1e-6f &&
+                      corner[2] == 10.0f,
+                  "a portal corner of the gameplay packet widens by 1.4 x 4/3 and 1.4, z unchanged");
+            SetFovPercent(kFovDefault);  // 100% at 16:9: kx 4/3, ky 1
+            float wide[3] = {0.5f, -0.25f, 10.0f};
+            WidenPortalPoint(portalPacket, wide);
+            Check(std::fabs(wide[0] - 0.5f * 4 / 3) < 1e-6f && std::fabs(wide[1] + 0.25f) < 1e-6f,
+                  "at 100% the portal corners widen to the sides of the screen only");
+            SetFovPercent(kFovMin);  // 70% at 16:9: kx 0.933, ky 0.7, so nothing widens
             float stock[3] = {0.5f, -0.25f, 10.0f};
             WidenPortalPoint(portalPacket, stock);
-            Check(stock[0] == 0.5f && stock[1] == -0.25f, "at 100% the portal corners keep the stock mapping");
+            Check(stock[0] == 0.5f && stock[1] == -0.25f, "a narrower view keeps the stock portal mapping");
             SetFovPercent(140);
             SetField<uint32_t>(portalPacket, 0x104, 0x3f800000);  // another camera's angle
             float other[3] = {0.5f, -0.25f, 10.0f};
@@ -381,21 +403,21 @@ int main() {
             Check(other[0] == 0.5f && other[1] == -0.25f, "another camera's packet is not widened");
             g_cameraFovOutput = savedOutput;
         }
-        g_cameraAspectScale = 1.0f;
+        SetCameraScreen(4, 3, 4, 3);
         SetFovPercent(kFovDefault);
         reinterpret_cast<FrustumBuild>(static_cast<uintptr_t>(slot))(frustumCamera, nullptr, 1, 2, 3, 4, 5, 6);
         Check(std::memcmp(frustumCamera + 0x74 + 0x38, kLoggedPlanes, sizeof kLoggedPlanes) == 0 &&
                   Field<float>(frustumCamera, 0x54) == stockScale && Field<float>(frustumCamera, 0x3c) == 1.0f,
               "the stock lens leaves the camera's planes and screen mapping as built");
         // The packet then copies already widened planes: only its vertical scale changes.
-        g_cameraAspectScale = AspectScale(1920, 1080);
+        SetCameraScreen(1920, 1080, 1920, 1080);
         SetFovPercent(kFovDefault);
         resetPacket();
         RunPacketCopy(aspectSite, camera, packet);
         Check(std::fabs(Field<float>(packet, 0x124) - 0.75f) < 1e-6f && std::memcmp(packet + 0x30, planes, sizeof planes) == 0,
               "with the camera wrapper the packet keeps the copied planes and still gets its vertical scale");
         contracts::g_frustumPatched.store(false);
-        g_cameraAspectScale = 1.0f;
+        SetCameraScreen(4, 3, 4, 3);
         SetFovPercent(kFovDefault);
     }
 

@@ -62,8 +62,8 @@ extern "C" volatile uint32_t g_cameraFovInput = kInvalidInput;
 extern "C" volatile uint32_t g_cameraFovOutput = 0;
 extern "C" uintptr_t g_cameraFovReturn = kPacketFovCopy + sizeof kPacketFovBytes;
 extern "C" uintptr_t g_gameplayCameraVtable = kGameplayCameraVtable;
-// Vertical scale multiplier s for the gameplay camera's packet; the angle's tangent is multiplied by 1/s, so the
-// vertical extent stays at the stock value and the horizontal one widens to the screen's proportion (Hor+).
+// Vertical scale multiplier s for the gameplay camera's packet, which gives the picture the back buffer's proportions.
+// The angle's tangent is widened separately (HorizontalZoom), so the height of view stays the 4:3 lens's (Hor+).
 extern "C" volatile float g_cameraAspectScale = 1.0f;
 extern "C" uintptr_t g_cameraAspectReturn = kPacketAspectHook + sizeof kPacketAspectBytes;
 // Gameplay camera packets built so far (render thread only): a mission's scene is being drawn while it advances.
@@ -73,12 +73,17 @@ extern "C" volatile LONG g_gameplayCameraPackets = 0;
 volatile uint32_t g_authoredFovBits = kInvalidInput;
 
 namespace {
-// Field of view as tangent factors against the gameplay camera's authored 4:3 lens. FovPercent scales the authored
-// horizontal angle across the screen width: 100% keeps it (67.4° in the first mission, the game's own view, which the
-// tester confirmed looks right at 16:9). With the proportion correction (scale s = (4/3)·h/w < 1 on wide screens) the
-// vertical extent becomes FovPercent·s, so the image is not stretched; without it s = 1 and both follow FovPercent.
-double VerticalZoom() { return GetFovPercent() / 100.0 * g_cameraAspectScale; }
-double HorizontalZoom() { return GetFovPercent() / 100.0; }  // = VerticalZoom() / s
+// How much wider the back buffer is than 4:3, with the proportion correction on; 1 without it.
+volatile float g_screenWidening = 1.0f;
+
+// Field of view as tangent factors against the lens the engine would use. 100% keeps the height of view of the authored
+// 4:3 lens; with the proportion correction a wide screen adds the sides without stretching (Hor+). The builder's
+// height is width·(H/W)·helper·s, so the vertical factor against the stock lens is the horizontal one times s. In
+// 16:9 fullscreen that is FovPercent. On 21:9 the helper halves the width, the stock lens cuts the height to half of
+// the 4:3 one, and the factor restores it.
+double HorizontalZoom(int percent) { return percent / 100.0 * g_screenWidening; }
+double HorizontalZoom() { return HorizontalZoom(GetFovPercent()); }
+double VerticalZoom() { return HorizontalZoom() * g_cameraAspectScale; }
 }  // namespace
 
 // Converts a gameplay camera angle (radians, float bits) to the panel's field of view and caches it. The packet's
@@ -335,9 +340,7 @@ double FovDegrees(int percent) {
     const uint32_t bits = g_authoredFovBits;  // the gameplay camera's own angle, radians, last converted
     const double seen = bits == kInvalidInput ? 0.0 : BitsFloat(bits);
     const double authored = seen > 0.0 && seen < kPi ? seen : kBaseFovXDeg * kPi / 180.0;
-    // The horizontal angle across the screen is the authored one times the percentage, with or without the proportion
-    // correction (which only changes the vertical extent).
-    return 2.0 * std::atan(std::tan(authored / 2.0) * percent / 100.0) * 180.0 / kPi;
+    return 2.0 * std::atan(std::tan(authored / 2.0) * HorizontalZoom(percent)) * 180.0 / kPi;
 }
 
 float AspectScale(unsigned width, unsigned height) {
@@ -362,22 +365,24 @@ uint32_t GameplayCameraPackets() { return static_cast<uint32_t>(g_gameplayCamera
 
 bool AspectCorrectionEnabled() { return g_correct.load(std::memory_order_relaxed); }
 
+void SetCameraScreen(unsigned helperWidth, unsigned helperHeight, unsigned width, unsigned height) {
+    const float scale = AspectScale(helperWidth, helperHeight);
+    const float widening = static_cast<float>(0.75 * width / height);
+    if (FloatBits(g_cameraAspectScale) == FloatBits(scale) && FloatBits(g_screenWidening) == FloatBits(widening)) return;
+    g_cameraAspectScale = scale;
+    g_screenWidening = widening;
+    g_cameraFovInput = kInvalidInput;  // the angle conversion includes the horizontal widening
+    RefreshPacketAdjust();
+}
+
 void SetAspectBackBuffer(unsigned width, unsigned height) {
-    float scale = 1.0f;
-    if (AspectCorrectionEnabled() && width && height) {
-        // Same inputs as the helper: fullscreen byte [g_pSysInterface+0x5c] selects the back buffer, otherwise the
-        // full-screen work area. Only read once the hash-gated patch is installed.
-        const auto system = *reinterpret_cast<const uint8_t* const*>(kSysInterfaceAddress);
-        const bool fullscreen = !system || system[0x5c] != 0;
-        scale = fullscreen ? AspectScale(width, height)
-                           : AspectScale(static_cast<unsigned>(GetSystemMetrics(SM_CXFULLSCREEN)),
-                                         static_cast<unsigned>(GetSystemMetrics(SM_CYFULLSCREEN)));
-    }
-    if (FloatBits(g_cameraAspectScale) != FloatBits(scale)) {
-        g_cameraAspectScale = scale;
-        g_cameraFovInput = kInvalidInput;  // the angle conversion includes the horizontal widening
-        RefreshPacketAdjust();
-    }
+    if (!AspectCorrectionEnabled() || !width || !height) return SetCameraScreen(4, 3, 4, 3);  // the stock lens
+    // Same inputs as the helper: fullscreen byte [g_pSysInterface+0x5c] selects the back buffer, otherwise the
+    // full-screen work area. Only read once the hash-gated patch is installed.
+    const auto system = *reinterpret_cast<const uint8_t* const*>(kSysInterfaceAddress);
+    if (!system || system[0x5c] != 0) return SetCameraScreen(width, height, width, height);
+    SetCameraScreen(static_cast<unsigned>(GetSystemMetrics(SM_CXFULLSCREEN)),
+                    static_cast<unsigned>(GetSystemMetrics(SM_CYFULLSCREEN)), width, height);
 }
 
 namespace {
