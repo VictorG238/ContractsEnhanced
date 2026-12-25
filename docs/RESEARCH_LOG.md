@@ -300,6 +300,23 @@ Setup: as in EXP-009, camera at 1450,400,1950 looking at 1430,130,1150.
 - One start of `C08-1` with `textures` on crashed 63 ms after Escape skipped the cutscene: access violation at `0x6e985f`, in the sound thread's Ogg Vorbis decoder. It did not come back in 34 more starts, 17 with the fix and 17 without. `CONFIRMED` static: closing a stream (`0x67e110`) and decoding it (`0x67de90`) take no lock. `INFERRED`: the game closed the cutscene's music during a decode, which does not involve textures. `OPEN`: the same crash with the fix off.
 - The club's lights pulse, so single screenshots differ in brightness with and without fixes. With `smoke` on, its colours match `PostFilterLOD 0`.
 
+What the 32-bit textures lose (2026-12-25, asked by the owner after the fence of EXP-007):
+
+- `CONFIRMED` static: the unpacker (`0x631950` for DXT1, `0x632100` for DXT3) shifts the 5 and 6 bit colours and the 4 bit alpha up and leaves the low bits at zero. `CONFIRMED` in a capture of `C01-1`, 68 textures against an exact decode of the level: colours end at 252 instead of 255 and are 2 to 3% darker on average, DXT3 alpha ends at 240.
+- Computed from the level's data, the light `HMC_FX_DiscoGlow_01a` keeps, colour times alpha: 88% in 16 bits, 91% in 32 bits.
+- `CONFIRMED` in the game, median brightness of the picture over 11 seconds with every fix on, 1280×720 window, one run each at the same time of the mission:
+
+| Textures | 1450,400,1950 → 1430,130,1150 | 1430,220,1100 → 1450,200,1950 |
+|---|---|---|
+| 16 bits (`textures` off) | 43.0 | 66.4 |
+| 32 bits (`textures` of 0.5.1) | 42.7 | 69.0 |
+| Compressed, line removed (two runs) | 44.1, 44.3 | 72.5, 72.7 |
+| Compressed, by the patch at `0x5ef763` | 44.1 | 72.7 |
+
+- The lights pulse between 33 and 53 in the first view and by 2 in the second, so the second is the better measure. The sprites, the smoke and the beam look the same in all four.
+- `CONFIRMED` the fence of `C01-1` is recognized in its original DXT3 form and drawn whole at both views of EXP-007.
+- `CONFIRMED` with the patch and every other fix on, the main menu and all 13 missions start.
+
 `OPEN`: normal play, and whether other defects of the list come from the reduced textures.
 
 Raw data: `samples/local/exp-010/` (not in the repository).
@@ -426,3 +443,26 @@ Floor of the main menu, seven captured frames during two lightning flashes with 
 `OPEN`: normal play, shadows in mirrors and their cost per frame, and why OpenGL shows the cross.
 
 Raw data: `samples/local/exp-014/` (not in the repository).
+
+## EXP-015 · Still smoke over the club's lamps (VD-12)
+
+2026-12-25, isolated copy, mission `C01-2`, 1280×720 in a window. The owner pointed at the floor lamps of the lounge beside the dance floor. In the level they are tables (`FC050_MTable_C`) with smoke cards (`FC050_Smoke_01`, `FC050_Smoke_02`) above them.
+
+- `CONFIRMED` in a captured frame: each card is 9 vertices and 12 triangles with a 128×64 texture of clouds, drawn with a vertex shader. The stage 0 texture matrix carries an offset of (0.470, 0.109) at that moment.
+- `CONFIRMED` in memory: one of the level's `ScrollTexture` objects, `HMC_C1_Test_FX_Glow_03a`, has the speeds 0.03 and 0.07. `INFERRED`: it is the clouds' texture, because no other object of the level moves at such speeds in both directions, apart from the backdrop.
+- `CONFIRMED` static: the shader (`0x77ac50`) starts with `dp4 oT0.x, c5, v3` and `dp4 oT0.y, c6, v3`, and `c5` and `c6` are the first two columns of the texture matrix. The engine puts the offset in the matrix's third row, as the fixed pipeline wants it for two coordinates. A vertex shader receives (u, v, 0, 1), so the third component multiplies the offset by 0.
+- `CONFIRMED` by changing only the two operands to `v3.xyww` in the memory of the copy: the smoke moves.
+
+Change of brightness over 24 frames from a still camera, mean of each pixel's range (0 to 255), with every other fix on:
+
+| Area | `scroll` off | 0.5.1 `scroll` | New `scroll` |
+|---|---:|---:|---:|
+| Smoke over a lamp | 2.10 | 2.08 | 6.94 |
+| Tiled wall beside it | 2.10 | 2.12 | 2.14 |
+| Smoke in the lounge above | 0.77 | – | 8.06 |
+
+- `CONFIRMED` the smoke keeps its brightness (78.2 before, 78.8 after).
+- `CONFIRMED` OpenGL moves the smoke at the same lamps: 4.1 in the smoke, 0.0 on the wall and the lounger.
+- `CONFIRMED` with every fix on, the menu and all 13 missions start. Some starts of `C01-1` stay black for more than 30 seconds, with and without `scroll`, as in `C08-2` (EXP-014); others show the asylum after 14 seconds, also with and without it.
+
+`OPEN`: the owner's check in normal play, and smoke cards of other missions.

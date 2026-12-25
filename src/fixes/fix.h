@@ -49,8 +49,6 @@ struct Fix {
     void (*onTextureTransform)(void* device, const d3d8::Matrix& m) = nullptr;
     // Before each DrawPrimitive of the game. Returns true to leave the draw out.
     bool (*onSkipPrimitive)(void* device) = nullptr;
-    // CheckDeviceFormat for a plain texture (no usage flags). Returns true to report the format as not available.
-    bool (*onRefuseTextureFormat)(DWORD format) = nullptr;
 };
 
 extern const Fix* const kFixes[];

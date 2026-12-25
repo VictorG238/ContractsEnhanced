@@ -1,3 +1,3 @@
 #pragma once
 
-#define CONTRACTS_ENHANCED_VERSION "0.5.1"
+#define CONTRACTS_ENHANCED_VERSION "0.5.2"

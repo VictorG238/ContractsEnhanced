@@ -29,7 +29,7 @@ while the game is running.
 | `timer` | The game clock runs at real speed at any frame rate. Without it game time slows above 60 FPS (0.94x at 240 FPS, 0.70x at 360) and nearly stops above 1024 |
 | `aspect` | Experimental: the 3D view uses your screen's proportions instead of the stretched 4:3 lens. The HUD stays in the corners as in the original game |
 | `twosided` | Draws the whole fence around the tree outside the asylum; the original leaves out its far half. Off by default (`[twosided] Enabled=1` in `contracts-enhanced.ini`) |
-| `scroll` | Moves scrolling textures, such as the rain on the windows of the main menu, the manor and the red-lit shop in Rotterdam, which Direct3D draws still. In the main menu, the rain's light on the floor runs at the window's speed. Off by default (`[scroll] Enabled=1`) |
+| `scroll` | Moves scrolling textures, such as the rain on the windows of the main menu, the manor and the red-lit shop in Rotterdam, or the smoke over the lamps beside the club's dance floor, which Direct3D draws still. In the main menu, the rain's light on the floor runs at the window's speed. Off by default (`[scroll] Enabled=1`) |
 | `menulight` | Gives the main menu's lamp its warm colour, as in the OpenGL renderer, and keeps the blue beam of the lightning. Off by default (`[menulight] Enabled=1`) |
 | `smoke` | Gives the slaughterhouse its blue-green smoke and walls, as in the OpenGL renderer, and keeps the glow of its lamps and blue tubes. Off by default (`[smoke] Enabled=1`) |
 | `textures` | Keeps soft lights smooth, such as the beam over the club's dance floor, when `HitmanContracts.ini` has a `DisableDXT` line; the original breaks them into steps. Off by default (`[textures] Enabled=1`) |

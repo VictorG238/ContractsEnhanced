@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(ContractsEnhanced VERSION 0.5.1 LANGUAGES CXX)
+project(ContractsEnhanced VERSION 0.5.2 LANGUAGES CXX)
 
 if(NOT WIN32 OR NOT MSVC OR NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
   message(FATAL_ERROR "Contracts Enhanced requires the MSVC Win32 (x86) toolchain")
@@ -67,9 +67,7 @@ add_test(NAME glow_smoke COMMAND proxy_smoke $<TARGET_FILE:contracts_proxy>
          ${CMAKE_CURRENT_BINARY_DIR}/smoke/$<CONFIG>/glow glow)
 add_test(NAME scroll_smoke COMMAND proxy_smoke $<TARGET_FILE:contracts_proxy>
          ${CMAKE_CURRENT_BINARY_DIR}/smoke/$<CONFIG>/scroll scroll)
-add_test(NAME textures_smoke COMMAND proxy_smoke $<TARGET_FILE:contracts_proxy>
-         ${CMAKE_CURRENT_BINARY_DIR}/smoke/$<CONFIG>/textures textures)
 add_test(NAME reticle_smoke COMMAND proxy_smoke $<TARGET_FILE:contracts_proxy>
          ${CMAKE_CURRENT_BINARY_DIR}/smoke/$<CONFIG>/reticle reticle)
 set_tests_properties(proxy_smoke passthrough_smoke capture_smoke twosided_smoke onesided_smoke glow_smoke scroll_smoke
-                     textures_smoke reticle_smoke PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 30)
+                     reticle_smoke PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 30)

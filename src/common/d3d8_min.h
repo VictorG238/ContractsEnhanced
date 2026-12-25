@@ -25,7 +25,6 @@ constexpr DWORD kZFunc = 23;
 constexpr DWORD kCmpLessEqual = 4, kCmpAlways = 8;
 
 constexpr int kCheckDeviceFormat = 10;
-constexpr HRESULT kNotAvailable = static_cast<HRESULT>(0x8876086aL);  // D3DERR_NOTAVAILABLE
 // IDirect3DDevice8 slots used by the capture diagnostic.
 constexpr int kGetDeviceCaps = 7;
 constexpr int kCreateTexture = 20;

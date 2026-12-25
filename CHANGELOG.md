@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.2
+
+- The `scroll` fix now also moves smoke that stood still in the air, such as the smoke over the lamps beside the club's dance floor and in the lounges above it (mission `C01-2`). The game calculates this movement too and loses it on the way to Direct3D.
+- The `textures` fix now gives exactly the picture the game has without a `DisableDXT` line in `HitmanContracts.ini`. Until now it left colours 2 to 3% too dark and solid parts of railings and glass slightly see-through; the club in mission `C01-2` was 5% too dark. Nothing changes if the file has no such line.
+
 ## 0.5.1
 
 - Fix the `twosided` fix doing nothing together with the `textures` fix when `HitmanContracts.ini` has a `DisableDXT` line: the far half of the fence outside the asylum (mission `C01-1`) was still missing. The installer turns both fixes on.

@@ -15,8 +15,8 @@
 namespace contracts {
 
 bool IsFenceTexture(const uint8_t* rgba, unsigned width, unsigned height) {
-    // With the textures fix the game unpacks alpha to 0..240 instead of 0..255, which moves the fence's cells by up to
-    // 14. The nearest other texture of the game differs by 76 in some cell.
+    // Where the game unpacks its textures to 32 bits, alpha ends at 240 instead of 255, which moves the fence's cells
+    // by up to 14. The nearest other texture of the game differs by 76 in some cell.
     constexpr int kTolerance = 24;
     if (!height || width != 2 * height || width % kFenceColumns || height % kFenceRows) return false;
     const unsigned cellWidth = width / kFenceColumns, cellHeight = height / kFenceRows;

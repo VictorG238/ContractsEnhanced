@@ -164,6 +164,14 @@ Status values: `OPEN` (not started), `REPRODUCED`, `CAUSE FOUND`, `FIX IN TEST`,
 - Fix: [`reticle`](FIXES.md#reticle).
 - Status: `FIX IN TEST`; off by default until the owner has seen it.
 
+#### VD-12 — still smoke over the club's lamps
+
+- Not in the video. [Issue 1](https://github.com/VictorG238/ContractsEnhanced/issues/1) lists "static fog" without details. The owner found it in mission `C01-2` (2026-12-25): the smoke over the floor lamps of the lounge beside the dance floor does not move.
+- `CONFIRMED` reproduced ([EXP-015](RESEARCH_LOG.md#exp-015--still-smoke-over-the-clubs-lamps-vd-12)), also in the lounges on the floor above. `INFERRED`: this is the issue's "static fog".
+- `CONFIRMED` cause: the smoke is a scrolling texture on flat cards that go through a vertex shader. The engine hands the shader the texture's offset in a place where it is multiplied by 0. OpenGL moves the smoke.
+- Fix: [`scroll`](FIXES.md#scroll).
+- Status: `FIX IN TEST`; off by default until the owner has seen it.
+
 ## Order of work
 
 1. Phase 0 steps P0.1–P0.3 and P0.5 (no third-party software). Done for the main menu.

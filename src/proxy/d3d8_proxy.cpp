@@ -30,7 +30,6 @@ bool g_hookIndexedDraw = false;
 bool g_hookCreateTexture = false;
 bool g_hookTextureTransform = false;
 bool g_hookPrimitive = false;
-bool g_hookFormats = false;
 int64_t g_frequency = 0;
 HMODULE g_self = nullptr;
 void* g_exceptionHandler = nullptr;
@@ -192,7 +191,6 @@ BOOL CALLBACK Initialize(PINIT_ONCE, PVOID, PVOID*) {
             g_hookCreateTexture |= fix->onCreateRenderTarget != nullptr;
             g_hookTextureTransform |= fix->onTextureTransform != nullptr;
             g_hookPrimitive |= fix->onSkipPrimitive != nullptr;
-            g_hookFormats |= fix->onRefuseTextureFormat != nullptr;
         }
         Log("fix %ls: %s", fix->id, active ? "configured" : "inactive");
     }
@@ -464,12 +462,8 @@ HRESULT WINAPI DrawIndexedPrimitiveUP(void* self, DWORD type, UINT minIndex, UIN
 
 HRESULT WINAPI CheckDeviceFormat(void* self, UINT adapter, DWORD type, DWORD adapterFormat, DWORD usage,
                                   DWORD resourceType, DWORD format) {
-    HRESULT result = g_checkDeviceFormat.original(self, adapter, type, adapterFormat, usage, resourceType, format);
-    if (g_hookFormats && usage == 0 && resourceType == d3d8::kResourceTexture) {
-        for (const auto* fix : g_activeFixes) {
-            if (fix->onRefuseTextureFormat && fix->onRefuseTextureFormat(format)) result = d3d8::kNotAvailable;
-        }
-    }
+    const HRESULT result =
+        g_checkDeviceFormat.original(self, adapter, type, adapterFormat, usage, resourceType, format);
     framecap::OnCheckDeviceFormat(adapterFormat, usage, resourceType, format, result);
     return result;
 }
@@ -575,7 +569,7 @@ extern "C" void* WINAPI Direct3DCreate8(UINT sdkVersion) {
         if (g_logLevel || g_hookPresent || g_hookProjection || g_hookOverlay || g_hookIndexedDraw ||
             g_hookCreateTexture || g_hookTextureTransform || g_hookPrimitive || framecap::Enabled())
             g_createDevice.Install(d3d, d3d8::kCreateDevice, CreateDevice, "CreateDevice");
-        if (g_hookFormats || framecap::Enabled())
+        if (framecap::Enabled())
             g_checkDeviceFormat.Install(d3d, d3d8::kCheckDeviceFormat, CheckDeviceFormat, "CheckDeviceFormat");
     }
     return d3d;

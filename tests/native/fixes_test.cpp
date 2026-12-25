@@ -10,6 +10,7 @@
 #include "../../src/fixes/indoorrain.h"
 #include "../../src/fixes/menuscale.h"
 #include "../../src/fixes/scroll.h"
+#include "../../src/fixes/textures.h"
 #include "../../src/fixes/twosided.h"
 
 #include <cmath>
@@ -78,6 +79,29 @@ extern "C" __declspec(noinline) int __cdecl CallTargetTwo() { return 2; }
 extern "C" __declspec(naked) void CallSiteReplica() {
     __asm {
         call CallTargetOne
+        ret
+    }
+}
+
+// Replica of the renderer's choice at 0x5ef760 for a DXT3 texture and at 0x5ef790 for a DXT1 one, which joins the first
+// at its test. The byte at +6Dh of the options is DisableDXT. Returns 1 for a texture that stays compressed.
+extern "C" __declspec(naked) int __cdecl TextureChoiceReplica(const void* /*options*/, int /*dxt1*/) {
+    __asm {
+        mov edx, [esp+4]
+        mov ecx, edx
+        cmp dword ptr [esp+8], 0
+        jne dxt1Texture
+        mov al, byte ptr [edx+6Dh]
+    joined:
+        test al, al
+        jne unpack
+        mov eax, 1
+        ret
+    dxt1Texture:
+        mov al, byte ptr [ecx+6Dh]
+        jmp joined
+    unpack:
+        xor eax, eax
         ret
     }
 }
@@ -312,6 +336,22 @@ int main() {
         Check(WriteCall(callSite, original, reinterpret_cast<const void*>(&CallTargetTwo)) == nullptr &&
                   callSite[0] == 0xe8 && run() == 2,
               "WriteCall redirects the call and keeps it a call");
+    }
+
+    // Compressed textures: with DisableDXT the game unpacks both kinds, with the fix neither.
+    {
+        uint8_t* code = CodeOf(reinterpret_cast<void (*)()>(&TextureChoiceReplica));
+        uint8_t* choice = code;
+        while (std::memcmp(choice, "\x8a\x42\x6d", 3) != 0) ++choice;  // 0x5ef760 in the game
+        uint8_t dxtOn[0x70]{}, dxtOff[0x70]{};
+        dxtOff[0x6d] = 1;
+        const auto kept = [&](const uint8_t* options) {
+            return TextureChoiceReplica(options, 0) + 2 * TextureChoiceReplica(options, 1);
+        };
+        Check(kept(dxtOn) == 3 && kept(dxtOff) == 0, "the game unpacks its textures with DisableDXT");
+        Check(KeepTexturesCompressed(code) != nullptr && kept(dxtOff) == 0, "texture code with other bytes is refused");
+        Check(KeepTexturesCompressed(choice) == nullptr && kept(dxtOff) == 3 && kept(dxtOn) == 3,
+              "textures stay compressed whatever DisableDXT says");
     }
 
     // The splash tables: only the lower corners move, up to the centre, and the picture is cut instead of squeezed.
@@ -608,7 +648,7 @@ int main() {
     Check(fence(256, 128, 0) && fence(64, 32, 0) && fence(8, 4, 0), "the fence is recognized at any resolution");
     Check(fence(256, 128, 10), "texture format rounding is tolerated");
     Check(fence(256, 128, 0, 240) && fence(64, 32, 0, 240),
-          "the fence is recognized in the 32-bit textures of the textures fix, whose alpha ends at 240");
+          "the fence is recognized in the game's 32-bit textures, whose alpha ends at 240");
     Check(!fence(256, 128, 40) && !fence(128, 128, 0) && !fence(4, 2, 0) && !fence(0, 0, 0),
           "other patterns and shapes are not the fence");
 
@@ -632,6 +672,27 @@ int main() {
     };
     Check(scroll(0, 0.4f, 1) && scroll(-0.25f, 0, 1), "an offset in the third row is a scrolling texture");
     Check(!scroll(0, 0, 1) && !scroll(0.5f, 0.5f, 0.5f), "the identity and the reflection matrix are not");
+
+    // The start of the vertex shader that draws smoke cards, 0x77ac50 in the game: dp4 oT0.x, c5, v3 and
+    // dp4 oT0.y, c6, v3. c5 and c6 hold the first two columns of the texture matrix.
+    uint32_t smokeCards[] = {0xfffe0101, 0x9,        0xe0010000, 0xa0e40005, 0x90e40003,
+                             0x9,        0xe0020000, 0xa0e40006, 0x90e40003};
+    const auto place = [&](int axis, float offset) {
+        const float corner[4] = {0.25f, 0.5f, 0, 1};  // Direct3D completes the game's two coordinates with 0 and 1
+        const float column[4] = {axis == 0 ? 1.0f : 0.0f, axis == 1 ? 1.0f : 0.0f, offset, 0};
+        const uint32_t swizzle = smokeCards[4 + 4 * axis] >> 16;
+        float sum = 0;
+        for (int i = 0; i < 4; ++i) sum += column[i] * corner[swizzle >> 2 * i & 3];
+        return sum;
+    };
+    Check(place(0, 0.5f) == 0.25f && place(1, 0.25f) == 0.5f, "the game's smoke cards ignore their texture's offset");
+    Check(ScrollSmokeCards(smokeCards) && place(0, 0.5f) == 0.75f && place(1, 0.25f) == 0.75f &&
+              place(0, 0) == 0.25f && place(1, 0) == 0.5f,
+          "the smoke cards move by their texture's offset");
+    smokeCards[7] = 0xa0e40007;
+    const std::vector<uint32_t> otherShader(std::begin(smokeCards), std::end(smokeCards));
+    Check(!ScrollSmokeCards(smokeCards) && std::equal(otherShader.begin(), otherShader.end(), smokeCards),
+          "another shader is refused and left alone");
 
     // The colour table pass with a two-word comment after the version, as the game stores it.
     std::vector<uint32_t> shader = {0xffff0101, 0x0002fffe, 0x1,        0xffff,     0x42,       0xb00f0000, 0x45,
