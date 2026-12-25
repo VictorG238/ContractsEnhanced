@@ -136,7 +136,7 @@ Status values: `OPEN` (not started), `REPRODUCED`, `CAUSE FOUND`, `FIX IN TEST`,
 - `CONFIRMED` cause ([EXP-007](RESEARCH_LOG.md#exp-007--fence-culling-vd-08)): the fence is one layer of faces whose material lacks the engine's "twosided" flag, so its far half is culled. Both renderers obey the flag; `INFERRED`: OpenGL shows the same loss, and the defect is in the level data.
 - `CONFIRMED` in a pair of pictures in [issue 1](https://github.com/VictorG238/ContractsEnhanced/issues/1), posted by a player: the PS2 draws the whole fence, while the later HD version loses its far half as the PC does.
 - Fix: [`twosided`](FIXES.md#twosided), limited to this fence's texture. `CONFIRMED` in the isolated game at both captured views.
-- Status: `FIX IN TEST`; off by default until the owner has seen it while playing.
+- Status: `FIXED` in 0.5.1; the owner confirmed it while playing (2026-12-25). In 0.5.0 it did nothing together with `textures` and a `DisableDXT` line.
 
 #### VD-09 — stepped light beam over the club's dance floor
 
@@ -170,6 +170,6 @@ Status values: `OPEN` (not started), `REPRODUCED`, `CAUSE FOUND`, `FIX IN TEST`,
 2. P0.8 in every D3D-only scene (VD-02, VD-03a, VD-04, VD-05, VD-06, VD-07): D3D at `PostFilterLOD 2` and `0`, with a capture at each. This splits the list into post-filter entries and scene-draw entries.
 3. Scene-draw entries: Group A, VD-04 and VD-07 have a fix in test. Group B turned out to be the post filter; fix in test. Every entry of the video now has a fix; next is the owner's play-through of each.
 4. Post-filter entries found in step 2, each against a console reference: keep the post filter where the console has it, and tune a specific pass only where the console clearly differs or the owner decides otherwise (VD-01a, VD-02, VD-03a).
-5. VD-08: moved first at the owner's request (2026-12-25); fix in test.
+5. VD-08: moved first at the owner's request (2026-12-25); fixed in 0.5.1.
 
 Each fix gets its own `contracts-enhanced.ini` section, stays off until confirmed in the game, and leaves the original rendering unchanged when disabled or when its checks fail.

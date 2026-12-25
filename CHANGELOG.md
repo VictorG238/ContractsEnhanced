@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.1
+
+- Fix the `twosided` fix doing nothing together with the `textures` fix when `HitmanContracts.ini` has a `DisableDXT` line: the far half of the fence outside the asylum (mission `C01-1`) was still missing. The installer turns both fixes on.
+
 ## 0.5.0
 
 - Ten visual fixes, listed below. The installer turns them on together with one new option, "Visual fixes", selected by default; updating keeps the ones you switched off by hand. In the zip they are off: set `Enabled=1` in their sections of `contracts-enhanced.ini`. They have been tested in short sessions in all 13 missions, not in a complete play-through; please report anything that looks wrong.

@@ -596,16 +596,19 @@ int main() {
     Check(SetIniLine("A 1\nB 2", "B", "3") == "A 1\nB 3" && SetIniLine("A 1\n", "C", "") == "A 1\nC\n",
           "LF files keep LF");
 
-    const auto fence = [](unsigned width, unsigned height, int offset) {
+    const auto fence = [](unsigned width, unsigned height, int offset, int opaque = 255) {
         std::string rgba;
         for (unsigned y = 0; y < height; ++y)
             for (unsigned x = 0; x < width; ++x)
                 rgba.append(3, '\0').push_back(static_cast<char>(
-                    kFenceAlpha[y * kFenceRows / height][x * kFenceColumns / width] - (x < width / 8 ? offset : 0)));
+                    kFenceAlpha[y * kFenceRows / height][x * kFenceColumns / width] * opaque / 255 -
+                    (x < width / 8 ? offset : 0)));
         return IsFenceTexture(reinterpret_cast<const uint8_t*>(rgba.data()), width, height);
     };
     Check(fence(256, 128, 0) && fence(64, 32, 0) && fence(8, 4, 0), "the fence is recognized at any resolution");
     Check(fence(256, 128, 10), "texture format rounding is tolerated");
+    Check(fence(256, 128, 0, 240) && fence(64, 32, 0, 240),
+          "the fence is recognized in the 32-bit textures of the textures fix, whose alpha ends at 240");
     Check(!fence(256, 128, 40) && !fence(128, 128, 0) && !fence(4, 2, 0) && !fence(0, 0, 0),
           "other patterns and shapes are not the fence");
 
