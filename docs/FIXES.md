@@ -163,6 +163,18 @@ The reference is Hitman 2 Enhanced 0.9.0 at [d475810](https://github.com/VictorG
 - Off by default. `OPEN`: a play-through check by the owner.
 - Code lives in `src/fixes/splash.{h,cpp}`, with the verified write in `src/common/code_patch.{h,cpp}`.
 
+### `indoorrain`
+
+- Keeps the rain out of rooms seen from inside ([VD-07](VISUAL_DEFECTS.md#vd-07--rain-falling-inside-a-building)). The renderer has two rain routines. The one with a vertex shader (`0x5ebdd0`), used by D3D only, ignores the clip planes that the game passes with the rain. The shared one (`0x6d1b70`), which OpenGL always uses, respects them.
+- Replaces the instruction that chooses between them (`0x5d88c0`, six bytes) with a jump. Rain that comes with clip planes then takes the shared routine; without planes the choice stays the game's. Needs the hash-matched executable and the original bytes.
+- `CONFIRMED` in the isolated copy, in the restaurant of `C08-3` at the owner's camera: rain on 1.09, 1.38 and 0.05 permille of the pixels of three indoor areas without the fix, 0 on all three with it. The rain outside the windows stays.
+- `CONFIRMED` the manor room of `C03-1` looks the same with and without it. The menu and all 13 missions start with it.
+- Outdoors the game passes planes too (the camera's view), so that rain also changes routine. `CONFIRMED` on the street of `C06-2` and the river of `C03-1`: the streaks look the same, on 14% to 21% fewer pixels. On the river most of the loss is at the left edge. `INFERRED`: the shared routine skips a drop as soon as its head leaves the view.
+- `CONFIRMED` cost at the start of `C03-1`, uncapped: about 0.43 ms more per frame (1054–1068 FPS without, 724–725 with).
+- `CONFIRMED` in `fixes_test.cpp`, on a copy of the choice: with planes, with none, with an empty list, on a renderer without vertex shaders, and with other bytes, which are refused.
+- Off by default. `OPEN`: a play-through check by the owner.
+- Code lives in `src/fixes/indoorrain.{h,cpp}`, with the verified write in `src/common/code_patch.{h,cpp}`.
+
 ### Proxy diagnostics
 
 - `Direct3DCreate8` resolves its caller through the proxy and Windows compatibility shim modules (`apphelp.dll`, `Ac*.dll`) before fixes check the call site. `INFERRED`: the first 0.1.0 log reported caller `755F1C2F` outside the executable and left the timer inactive, which matches the shim interposition the reference observed.

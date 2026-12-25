@@ -28,7 +28,7 @@ This is the work list for the rendering defects of the PC version, one entry per
 | P0.5 | Cheap discriminators in D3D, one at a time: `DisableBump 0/1`, `DisableDXT 0/1`, `WeatherEffects 0/1`, `PostFilterLOD`, `ShadowDetail`. The local `HitmanContracts.ini` runs with `DisableDXT 1` and `DisableTrilinearFiltering 1`, which must be ruled out as causes. | `PostFilterLOD` done for the menu (EXP-005). `DisableDXT 1` keeps soft alpha on the smoke (A8R8G8B8) and the rain streaks (A4R4G4B4) (EXP-006); `DisableDXT` reduces colours whatever its value, only removing the line turns it off (EXP-010, VD-09). The other switches `OPEN`. |
 | P0.6 | Alternative D3D8 implementation run (strategy step 2). | `OPEN`, needs approval. Lower priority: the runtime refuses nothing the renderer needs (EXP-005). |
 | P0.7 | Console reference frames (PS2 or Xbox) for VD-01a, VD-01b, VD-03b and VD-08: the menu during a lightning flash, the blue room's tubes, the fence. | Menu done (two PS2 frames, 2026-11-28); tubes, fence and every scene of step 2 `OPEN`. |
-| P0.8 | For each D3D-only entry, compare D3D at `PostFilterLOD 2` and `0` in the same scene. | Menu (EXP-005), slaughterhouse (EXP-009), shop windows and river (EXP-012) done; VD-07 `OPEN`. |
+| P0.8 | For each D3D-only entry, compare D3D at `PostFilterLOD 2` and `0` in the same scene. | Menu (EXP-005), slaughterhouse (EXP-009), shop windows and river (EXP-012), restaurant (EXP-013) done. |
 
 ## Defects
 
@@ -110,8 +110,11 @@ Status values: `OPEN` (not started), `REPRODUCED`, `CAUSE FOUND`, `FIX IN TEST`,
 - Video 01:37–01:53, restaurant room with banquettes, a round table, Chinese-pattern window frames and red lanterns outside (mission `C08-3`). The author says it rains inside with D3D and not with OpenGL. This is separate from rain on the glass.
 - Observed: in D3D the room has a haze and the windows look fogged; in OpenGL the windows are clear and the room is not hazy.
 - `HYPOTHESIS`: rain is limited to outdoor volumes by a test that the D3D path does not apply: depth test or depth bias on the rain draws, a stencil mask (the depth-stencil format the renderer picks may lack stencil), or a clip-plane state (`D3DRS_CLIPPLANEENABLE`). Compare the rain draw's depth and stencil states with OpenGL.
-- `CONFIRMED` in the owner's restaurant capture ([EXP-006](RESEARCH_LOG.md#exp-006--mission-captures-of-the-video-scenes-vd-02-to-vd-08)): the rain is drawn with the same states as outdoors (depth test `LESSEQUAL`, no depth write, no stencil, no clip plane), 6424 splash triangles and 9000 streak triangles. The depth-stencil surface is D24S8, so stencil is available. `OPEN`: where those triangles land, which needs the final image.
-- Status: `OPEN`.
+- `CONFIRMED` in the owner's restaurant capture ([EXP-006](RESEARCH_LOG.md#exp-006--mission-captures-of-the-video-scenes-vd-02-to-vd-08)): the rain is drawn with the same states as outdoors (depth test `LESSEQUAL`, no depth write, no stencil, no clip plane), 6424 splash triangles and 9000 streak triangles. The depth-stencil surface is D24S8, so stencil is available.
+- `CONFIRMED` reproduced and cause found ([EXP-013](RESEARCH_LOG.md#exp-013--rain-inside-the-restaurant-vd-07)): the game passes the rain with clip planes, the volume seen through the window. The shared routine, which OpenGL always uses, skips drops outside them. The D3D routine with a vertex shader never reads them, so streaks fall in front of the walls and the furniture. The third branch of the hypothesis above (clip planes) was the right one, but in the routine and not in a render state.
+- `CONFIRMED` the haze is a separate matter: with `PostFilterLOD 0` the room is neutral and the windows are clear. It is the mission's post filter. `OPEN`: whether a console shows it, and whether the owner wants it changed as in VD-02.
+- Fix: [`indoorrain`](FIXES.md#indoorrain), for the rain only.
+- Status: `FIX IN TEST`; off by default until the owner has seen it.
 
 ### Group D — lighting and geometry
 
@@ -145,7 +148,7 @@ Status values: `OPEN` (not started), `REPRODUCED`, `CAUSE FOUND`, `FIX IN TEST`,
 
 1. Phase 0 steps P0.1–P0.3 and P0.5 (no third-party software). Done for the main menu.
 2. P0.8 in every D3D-only scene (VD-02, VD-03a, VD-04, VD-05, VD-06, VD-07): D3D at `PostFilterLOD 2` and `0`, with a capture at each. This splits the list into post-filter entries and scene-draw entries.
-3. Scene-draw entries: Group A and VD-04 have a fix in test. VD-07 is next. Group B turned out to be the post filter; fix in test.
+3. Scene-draw entries: Group A, VD-04 and VD-07 have a fix in test. Group B turned out to be the post filter; fix in test. Every entry of the video now has a fix; next is the owner's play-through of each.
 4. Post-filter entries found in step 2, each against a console reference: keep the post filter where the console has it, and tune a specific pass only where the console clearly differs or the owner decides otherwise (VD-01a, VD-02, VD-03a).
 5. VD-08: moved first at the owner's request (2026-12-25); fix in test.
 

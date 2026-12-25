@@ -28,6 +28,7 @@
 | [EXP-010](RESEARCH_LOG.md#exp-010--stepped-light-beam-in-the-club-vd-09) | The club's stepped light beam, and how `DisableDXT` reduces every compressed texture to 16 bits. |
 | [EXP-011](RESEARCH_LOG.md#exp-011--widescreen-view-and-its-edges) | The cramped widescreen view, and a turn-on-the-spot test for scenery missing at the screen edges. |
 | [EXP-012](RESEARCH_LOG.md#exp-012--red-shop-windows-and-river-splashes-vd-06-vd-04) | The still rain on the red shop windows, and the rain splashes that cover the river in dots. |
+| [EXP-013](RESEARCH_LOG.md#exp-013--rain-inside-the-restaurant-vd-07) | The rain inside the restaurant, and the two rain routines, of which one ignores the clip planes. |
 
 | Tool | Purpose |
 |---|---|

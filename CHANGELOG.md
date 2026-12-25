@@ -10,6 +10,7 @@
 - Add the `textures` fix, off by default. With a `DisableDXT` line in `HitmanContracts.ini`, even `DisableDXT 0`, the game cuts its textures to 16 or 32 levels per colour, and soft lights such as the beam over the club's dance floor break into steps. The fix keeps their full colours.
 - Add the `glow` fix, off by default. Light beams and glow keep the softness they have at 640x480 instead of breaking into thin rays at higher resolutions.
 - Add the `splash` fix, off by default. Rain on water shows small splashes instead of round balls, as on the river where mission `C03-1` starts. Splashes on the ground look as before.
+- Add the `indoorrain` fix, off by default. It no longer rains inside rooms seen from within, such as the restaurant of mission `C08-3`. Rain outdoors looks the same, slightly thinner at the edges of the view.
 - Add a frame capture diagnostic for rendering research (`[capture] Enabled=1`, off by default). F11 writes the next frame's draw calls, their render and texture states and the frame's textures as PNG files to `contracts-enhanced-capture\`; the log also records the device capabilities and the format checks and texture creations the renderer makes.
 
 ## 0.4.0

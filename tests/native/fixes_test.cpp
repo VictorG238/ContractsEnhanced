@@ -7,6 +7,7 @@
 #include "../../src/fixes/menulight.h"
 #include "../../src/fixes/smoke.h"
 #include "../../src/fixes/splash.h"
+#include "../../src/fixes/indoorrain.h"
 #include "../../src/fixes/menuscale.h"
 #include "../../src/fixes/scroll.h"
 #include "../../src/fixes/twosided.h"
@@ -19,6 +20,7 @@
 extern "C" void CameraFovStub();
 extern "C" void CameraAspectStub();
 extern "C" void CameraFrustumStub();
+extern "C" uintptr_t g_rainChoiceReturn;
 extern "C" uintptr_t g_cameraFovReturn;
 extern "C" uintptr_t g_cameraAspectReturn;
 extern "C" uintptr_t g_cameraFrustumBuild;
@@ -121,6 +123,21 @@ extern "C" __declspec(naked) void SplashTablesReplica() {
     }
 }
 
+// Replica of the rain's choice of routine at 0x5d88c0. EAX receives 1 for the vertex-shader routine, 0 for the shared
+// one.
+extern "C" __declspec(naked) void RainChoiceReplica() {
+    __asm {
+        mov al, [esi+13B0h]
+        test al, al
+        je shared
+        mov eax, 1
+        ret
+    shared:
+        xor eax, eax
+        ret
+    }
+}
+
 namespace {
 
 uint8_t* CodeOf(void (*function)()) {
@@ -188,6 +205,22 @@ __declspec(noinline) void RunSplashTables(const void* site, SplashTables* tables
         call site
         pop edi
     }
+}
+
+// ESI = renderer, EDI = the rain's parameters, as in the game.
+__declspec(noinline) int RunRainChoice(const void* site, const void* renderer, const void* rain) {
+    int choice;
+    __asm {
+        push esi
+        push edi
+        mov esi, renderer
+        mov edi, rain
+        call site
+        mov choice, eax
+        pop edi
+        pop esi
+    }
+    return choice;
 }
 
 int failures = 0;
@@ -308,6 +341,27 @@ int main() {
                   after.corner[3][1] == 0.5f && after.corner[0][0] == -0.5f && after.corner[1][0] == 0.5f &&
                   unstretched(after),
               "the splashes end at the surface with their upper half unchanged");
+    }
+
+    // The rain's choice of routine: with clip planes it takes the one that respects them.
+    {
+        uint8_t* site = CodeOf(&RainChoiceReplica);
+        uint8_t shaders[0x13b1]{}, noShaders[0x13b1]{};
+        shaders[0x13b0] = 1;
+        const uint32_t planes = 6, none = 0;
+        uint8_t clipped[0x24]{}, empty[0x24]{}, unclipped[0x24]{};
+        SetField(clipped, 0x10, &planes);
+        SetField(empty, 0x10, &none);
+        Check(RunRainChoice(site, shaders, clipped) == 1, "the game draws clipped rain with the routine that ignores planes");
+        Check(ClipRain(site + 1) != nullptr && RunRainChoice(site, shaders, clipped) == 1,
+              "rain code with other bytes is refused");
+        g_rainChoiceReturn = reinterpret_cast<uintptr_t>(site) + 6;
+        const char* error = ClipRain(site);
+        Check(!error && RunRainChoice(site, shaders, clipped) == 0, "rain with clip planes takes the shared routine");
+        Check(RunRainChoice(site, shaders, empty) == 1 && RunRainChoice(site, shaders, unclipped) == 1,
+              "rain without clip planes keeps its vertex shader");
+        Check(RunRainChoice(site, noShaders, clipped) == 0 && RunRainChoice(site, noShaders, unclipped) == 0,
+              "a renderer without vertex shaders keeps the shared routine");
     }
 
     // Engine patches, end to end on replicas of the packet-constructor sites inside this executable.

@@ -35,6 +35,7 @@ while the game is running.
 | `textures` | Keeps soft lights smooth, such as the beam over the club's dance floor, when `HitmanContracts.ini` has a `DisableDXT` line; the original breaks them into steps. Off by default (`[textures] Enabled=1`) |
 | `glow` | Keeps light beams and glow as soft at high resolutions as at 640x480; the original breaks them into thin rays. Off by default (`[glow] Enabled=1`) |
 | `splash` | Draws the rain's splashes on water as splashes, such as on the river at the start of the manor mission; the original draws round balls. Off by default (`[splash] Enabled=1`) |
+| `indoorrain` | Keeps the rain outside: in the original it also falls inside rooms such as the restaurant in Hong Kong. Off by default (`[indoorrain] Enabled=1`) |
 
 ![The fence around the tree outside the asylum: the original game draws only its near half, Contracts Enhanced draws all of it](docs/images/fence-before-after.jpg)
 
@@ -51,6 +52,10 @@ while the game is running.
 ![The river by the manor and the red shop windows in Rotterdam: round balls on the water and still rain on the glass in the original game, small splashes and running rain with Contracts Enhanced](docs/images/river-before-after.gif)
 
 *`splash` on the river and `scroll` on the red shop windows, original game on the left, same cameras on the right. The river's brightness is raised. The Xbox 360 version shows the same balls as the original.*
+
+![A corner of the restaurant in Hong Kong: rain falls in front of the wall and the bench in the original game, and only behind the windows with Contracts Enhanced](docs/images/restaurant-before-after.gif)
+
+*`indoorrain`, original game on the left, same camera on the right. Brightness raised, and each streak of rain stays for half a second so that it can be seen.*
 
 ![Two missions at 1920x1080: the original game stretches its 4:3 picture and widens Agent 47, Contracts Enhanced keeps the proportions and shows more at both sides](docs/images/fov-before-after.jpg)
 

@@ -364,3 +364,24 @@ Xbox 360, from a 12-second recording by the owner (1920×1080) that begins at th
 `OPEN`: normal play, the PS2's river, and water in other missions.
 
 Raw data: `samples/local/exp-012/` (not in the repository).
+
+## EXP-013 · Rain inside the restaurant (VD-07)
+
+Question: why it rains inside the restaurant of `C08-3` in D3D and not in OpenGL.
+
+Setup: isolated copy, 1280×720 window, the owner's camera (capture `170501`), recordings of two to three seconds. The measure is the share of pixels that leave their median over time, in three areas of the room: the wall above the right window, the bench and wall below it, and the left wall. `C08-3` has no cutscene: Escape opens the pause menu and stops the rain, so it was not pressed.
+
+- `CONFIRMED` reproduced: streaks fall in front of the wall between the two windows, the bench and the left wall, at `PostFilterLOD 2` and at `0`.
+- `CONFIRMED` static: `0x5d88c0` chooses between a routine with a vertex shader (`0x5ebdd0`, D3D only) and the shared one (`0x6d1b70`). The game passes both the same parameters, among them clip planes. Only the shared one reads the planes.
+- `CONFIRMED` at runtime: in the restaurant the game passes six planes and nine cells of 1000 drops. The nearest cells reach into the room. The shader routine draws all 9000 triangles; the shared one draws about 2200.
+- `CONFIRMED` discriminator: with the ini key `DisableVertexShader`, D3D uses the shared routine and it no longer rains inside. The rain behind the windows stays (6.0% of their pixels, 6.2% before).
+- `CONFIRMED` with the `indoorrain` fix, three seconds each, all other fixes off: 1.09, 1.38 and 0.05 permille before, 0 in all three areas after. With every fix on, the only movement left is outside the windows.
+- Ruled out: the index offset of the shader routine's other branch (see the [function registry](FUNCTION_REGISTRY.md)). Correcting it changed nothing here, since streaks take the branch that has it right.
+- `CONFIRMED` the haze of the room is the post filter: with `PostFilterLOD 0` the walls are neutral and the windows clear, as in the video's OpenGL frame.
+- `CONFIRMED` outdoors the planes are the camera's view, limited in depth, also with `aspect` and a 140% field of view. Share of streak pixels without and with the shared routine: 3.84% and 3.10% on the street of `C06-2`; 3.94% and 3.40%, then 4.04% and 3.18%, on the river at 140%. Drops close to the camera look like wide pale bands with both.
+- `CONFIRMED` the menu and all 13 missions start with the fix. `C08-4` was still black after 16 seconds; after 22 it shows its picture with and without the fix.
+- `CONFIRMED` EXP-008's note that `scroll` changes nothing at this view holds without the pause menu: the same share of moving pixels on the glass (7.5% and 7.2%).
+
+`OPEN`: normal play, other rooms with windows, and the same view in OpenGL, where the test aid cannot place the camera in the room.
+
+Raw data: `samples/local/exp-013/` (not in the repository).
