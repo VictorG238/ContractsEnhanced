@@ -7,9 +7,14 @@ namespace contracts {
 extern const Fix kFrameLimitFix;
 extern const Fix kTimerFix;
 extern const Fix kAspectFix;
+extern const Fix kTwoSidedFix;
+extern const Fix kGlowFix;
+extern const Fix kScrollFix;
+extern const Fix kMenuLightFix;
 
 // settings stays after framelimit and aspect: it reconfigures both live.
-const Fix* const kFixes[] = {&kFrameLimitFix, &kTimerFix, &kAspectFix, &kMenuScaleFix, &kSettingsFix};
+const Fix* const kFixes[] = {&kFrameLimitFix, &kTimerFix,     &kAspectFix,    &kTwoSidedFix, &kGlowFix,
+                             &kScrollFix,     &kMenuLightFix, &kMenuScaleFix, &kSettingsFix};
 const size_t kFixCount = sizeof kFixes / sizeof kFixes[0];
 
 }  // namespace contracts

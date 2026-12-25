@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Add the `twosided` fix, off by default. It draws the far half of the fence around the tree outside the asylum (mission `C01-1`), which the original game leaves out. No other surface changes.
+- Add the `scroll` fix, off by default. It moves the textures a level sets in motion, such as the rain running down the windows of the main menu and the manor. The game's Direct3D renderer calculates the movement but never switches it on.
+- Add the `menulight` fix, off by default. It keeps the main menu's lamp in its warm colour, as the OpenGL renderer shows it, together with the blue beam of the lightning. Missions keep their colours.
+- Add the `glow` fix, off by default. Light beams and glow keep the softness they have at 640x480 instead of breaking into thin rays at higher resolutions.
+- Add a frame capture diagnostic for rendering research (`[capture] Enabled=1`, off by default). F11 writes the next frame's draw calls, their render and texture states and the frame's textures as PNG files to `contracts-enhanced-capture\`; the log also records the device capabilities and the format checks and texture creations the renderer makes.
+
 ## 0.4.0
 
 - New installer in 14 languages (English, Spanish, Portuguese, Brazilian Portuguese, German, French, Italian, Russian, Polish, Arabic, Japanese, Simplified and Traditional Chinese, Hindi), with a dark wizard and branded artwork at every display scale, a page that explains exactly what is installed, the game folder page shown on every run (also when updating), a link to the project page, a check for a game folder that cannot be written without administrator rights, and a warning instead of a refusal on an untested game version. Uninstalling now also removes `contracts-enhanced.ini` and `contracts-enhanced.log`, so the game folder is back to its original state.

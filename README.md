@@ -28,6 +28,18 @@ while the game is running.
 | `framelimit` | Caps the frame rate (default: your monitor's refresh rate; 30–360 FPS or unlimited from the panel) |
 | `timer` | The game clock runs at real speed at any frame rate. Without it game time slows above 60 FPS (0.94x at 240 FPS, 0.70x at 360) and nearly stops above 1024 |
 | `aspect` | Experimental: the 3D view uses your screen's proportions (Hor+) instead of the stretched 4:3 lens. The HUD stays in the corners as in the original game |
+| `twosided` | Draws the whole fence around the tree outside the asylum; the original leaves out its far half. Off by default (`[twosided] Enabled=1` in `contracts-enhanced.ini`) |
+| `scroll` | Moves scrolling textures, such as the rain running down the windows of the main menu and the manor, which Direct3D draws still. Off by default (`[scroll] Enabled=1`) |
+| `menulight` | Gives the main menu's lamp its warm colour, as in the OpenGL renderer, and keeps the blue beam of the lightning. Off by default (`[menulight] Enabled=1`) |
+| `glow` | Keeps light beams and glow as soft at high resolutions as at 640x480; the original breaks them into thin rays. Off by default (`[glow] Enabled=1`) |
+
+![The fence around the tree outside the asylum: the original game draws only its near half, Contracts Enhanced draws all of it](docs/images/fence-before-after.jpg)
+
+*`twosided`, original game on the left, same camera on the right. Brightness raised to make the fence visible.*
+
+![The main menu during a lightning flash: a white lamp and still rain in the original game, a warm lamp and rain running down the window with Contracts Enhanced](docs/images/menu-before-after.gif)
+
+*`menulight`, `scroll` and `glow`, original game on the left, fixes on the right. The lightning flash plays at a quarter of its speed to show the rain moving.*
 
 A wider field of view or Hor+ also widens what the engine draws: its culling frustum, its level-of-detail angle and
 the clip of openings between rooms follow the view, so walls and buildings at the screen edges are not cut off.

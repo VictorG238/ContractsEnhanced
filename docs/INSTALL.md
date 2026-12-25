@@ -38,7 +38,12 @@ choices. Uninstall from Windows Settings > Apps > Installed apps > Contracts Enh
 | `[framelimit] MaxFps` | `0` (default): the monitor refresh rate, with a 60 FPS fallback. `-1`: unlimited. Otherwise a fixed value clamped to 15–1000. |
 | `[timer] Enabled` | `1` (default) keeps game time at real speed above 60 FPS on the supported build, `0` uses the native truncating clock. |
 | `[aspect] Enabled` | `1` draws the 3D view in the screen's proportions (Hor+) instead of the stretched 4:3 lens. Experimental, `0` by default. |
+| `[twosided] Enabled` | `1` draws the far half of the fence around the tree outside the asylum (mission `C01-1`), which the original game leaves out. `0` by default. |
+| `[scroll] Enabled` | `1` moves scrolling textures, such as the rain running down the main menu's window, which Direct3D draws still. `0` by default. |
+| `[menulight] Enabled` | `1` gives the main menu's lamp its warm colour, as in the OpenGL renderer. Steam 1.0.0.175 only. `0` by default. |
+| `[glow] Enabled` | `1` keeps light beams and glow as soft at high resolutions as at 640×480. `0` by default. |
 | `[log] Level` | `0` silent, `1` setup and fix status, `2` adds projection and frame cadence diagnostics. |
+| `[capture] Enabled`, `Key`, `AtPresent` | Rendering research only, off by default. Logs device capabilities, format checks, texture creation and `ValidateDevice` results; the key (default 122, F11) or the present count `AtPresent` writes one frame's draws and textures to `contracts-enhanced-capture\`. |
 
 ## Using the panel
 

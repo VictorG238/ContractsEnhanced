@@ -23,6 +23,8 @@ The first supported research target is the local Steam executable identified in 
 
 ## 4. Contracts-specific behavior and distribution
 
+- Fix the D3D renderer's visual defects (window rain, smoke, river, indoor rain, menu lighting, fence culling) in the order and with the evidence kept in [Visual defects](VISUAL_DEFECTS.md).
+
 - Survey local error records and runtime behavior for reproducible Contracts defects. Record the original mode, active wrapper and game state. Compare any ReShade/OpenGL observations with an isolated baseline before attributing them to Glacier.
 - Check in-game keyhole steering, mask alignment and collision using the native mouse fallback identified statically. Investigate mission-specific collision or statistics behavior when there is a Contracts reproduction.
 - Check new Steam, retail, or GOG binaries by SHA-256 before adding engine-address features. Confirm their presentation path and keep unsupported profiles visible in the log.

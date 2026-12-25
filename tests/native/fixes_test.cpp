@@ -3,7 +3,11 @@
 #include "../../src/fixes/framelimit.h"
 #include "../../src/fixes/fix.h"
 #include "../../src/fixes/aspect.h"
+#include "../../src/fixes/glow.h"
+#include "../../src/fixes/menulight.h"
 #include "../../src/fixes/menuscale.h"
+#include "../../src/fixes/scroll.h"
+#include "../../src/fixes/twosided.h"
 
 #include <cmath>
 #include <cstdio>
@@ -422,5 +426,50 @@ int main() {
           "the bare Window flag is added and removed");
     Check(SetIniLine("A 1\nB 2", "B", "3") == "A 1\nB 3" && SetIniLine("A 1\n", "C", "") == "A 1\nC\n",
           "LF files keep LF");
+
+    const auto fence = [](unsigned width, unsigned height, int offset) {
+        std::string rgba;
+        for (unsigned y = 0; y < height; ++y)
+            for (unsigned x = 0; x < width; ++x)
+                rgba.append(3, '\0').push_back(static_cast<char>(
+                    kFenceAlpha[y * kFenceRows / height][x * kFenceColumns / width] - (x < width / 8 ? offset : 0)));
+        return IsFenceTexture(reinterpret_cast<const uint8_t*>(rgba.data()), width, height);
+    };
+    Check(fence(256, 128, 0) && fence(64, 32, 0) && fence(8, 4, 0), "the fence is recognized at any resolution");
+    Check(fence(256, 128, 10), "texture format rounding is tolerated");
+    Check(!fence(256, 128, 40) && !fence(128, 128, 0) && !fence(4, 2, 0) && !fence(0, 0, 0),
+          "other patterns and shapes are not the fence");
+
+    const auto glow = [](unsigned width, unsigned height, unsigned screenWidth, unsigned screenHeight,
+                         unsigned expectedWidth, unsigned expectedHeight) {
+        const unsigned before[2] = {width, height};
+        const bool changed = GlowBufferSize(width, height, screenWidth, screenHeight);
+        return width == expectedWidth && height == expectedHeight &&
+               changed == (width != before[0] || height != before[1]);
+    };
+    Check(glow(960, 540, 1920, 1080, 427, 240) && glow(400, 300, 800, 600, 320, 240) &&
+              glow(1720, 720, 3440, 1440, 573, 240) && glow(683, 384, 1366, 768, 427, 240),
+          "blur buffers get 240 lines in the screen's proportions");
+    Check(glow(320, 240, 640, 480, 320, 240) && glow(480, 270, 1920, 1080, 480, 270) &&
+              glow(1920, 1080, 1920, 1080, 1920, 1080) && glow(128, 128, 1920, 1080, 128, 128) &&
+              glow(0, 0, 0, 0, 0, 0),
+          "640x480 and every other buffer keep their size");
+
+    const auto scroll = [](float u, float v, float scale) {
+        return IsTextureScroll({{{scale, 0, 0, 0}, {0, 1, 0, 0}, {u, v, 1, 0}, {0, 0, 0, 1}}});
+    };
+    Check(scroll(0, 0.4f, 1) && scroll(-0.25f, 0, 1), "an offset in the third row is a scrolling texture");
+    Check(!scroll(0, 0, 1) && !scroll(0.5f, 0.5f, 0.5f), "the identity and the reflection matrix are not");
+
+    // The colour table pass with a two-word comment after the version, as the game stores it.
+    std::vector<uint32_t> shader = {0xffff0101, 0x0002fffe, 0x1,        0xffff,     0x42,       0xb00f0000, 0x45,
+                                    0xb00f0001, 0xb0e40000, 0x46,       0xb00f0002, 0xb0e40000, 0x46,       0xb00f0003,
+                                    0xb0e40000, 0x2,        0x800f0000, 0xb0e40001, 0xb0e40003, 0x2,        0x800f0000,
+                                    0x80e40000, 0xb0e40002, 0x1,        0x80080000, 0x90e40000, 0xffff};
+    Check(IsColourTableShader(shader.data(), shader.size()), "the colour table pass is recognized");
+    Check(!IsColourTableShader(shader.data(), shader.size() - 1) && !IsColourTableShader(shader.data(), 0),
+          "a truncated shader is not");
+    shader[shader.size() - 2] = 0xb0ff0000;  // the other table pass takes its alpha from the texture
+    Check(!IsColourTableShader(shader.data(), shader.size()), "another table pass is not");
     return failures ? 1 : 0;
 }

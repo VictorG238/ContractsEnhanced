@@ -91,10 +91,50 @@ The reference is Hitman 2 Enhanced 0.9.0 at [d475810](https://github.com/VictorG
 - `OPEN`: mission check of the corrected proportions, HUD, map, inventory, cutscene and offscreen draws. Off by default until then.
 - Code and tests live in `src/fixes/aspect.{h,cpp}`, `tests/native/fixes_test.cpp` and `tests/native/proxy_smoke.cpp`.
 
+### `twosided`
+
+- Draws the fence around the tree outside the asylum (mission `C01-1`, [VD-08](VISUAL_DEFECTS.md#vd-08--missing-fence-segments-back-face-culling)) from both sides. The fence is one layer of faces whose material lacks the engine's "twosided" flag, so the engine culls its far half.
+- Works at the D3D8 boundary, without engine patches. For an alpha-blended, culled `DrawIndexedPrimitive` whose stage 0 texture is the fence's, it sets `CULLMODE NONE` for that draw and an alpha test (`GREATER 8`) that keeps the holes of the near half out of the depth buffer. Every changed state is restored after the draw, because the renderer caches them.
+- The texture is recognized once, when first drawn, by the mean alpha of 8×4 cells (tolerance 12 of 255), and the verdict is stored as private data on the texture. `CONFIRMED` unique among the textures with transparency of all 13 level archives: the nearest other one differs by 77 in some cell.
+- It names one texture on purpose. A first version applied to every one-sided cut-out texture. `CONFIRMED` in the manor: it drew the outer grid of the double-layer windows over the view ([EXP-007](RESEARCH_LOG.md#exp-007--fence-culling-vd-08)). Add another surface only after comparing it in the game.
+- `CONFIRMED` in the isolated copy at both of the owner's captured views, with 256×128 and 64×32 textures, and no effect on the manor view. `CONFIRMED` in `fixes_test.cpp` (recognition), `capture_test.cpp` (DXT3 alpha) and `proxy_smoke.cpp` through the system D3D8 runtime: `twosided_smoke` with the fix and `onesided_smoke` without it check the culled side, the holes, other textures and the restored states.
+- Off by default. `OPEN`: a play-through check by the owner and a console frame of the fence.
+- Code lives in `src/fixes/twosided.{h,cpp}` and the `onBeforeIndexedDraw`/`onAfterIndexedDraw` callbacks of `src/fixes/fix.h`.
+
+### `scroll`
+
+- Moves the textures that a level's `ScrollTexture` object sets in motion, such as the rain on the main menu's window ([VD-01b](VISUAL_DEFECTS.md#vd-01b--rain-on-the-main-menu-window)). The engine's D3D texture setup (`0x5e9d20`) submits the movement as the stage 0 texture matrix but never sets `D3DTSS_TEXTURETRANSFORMFLAGS`, so Direct3D ignores it unless an earlier draw left the flag on.
+- Works at the D3D8 boundary, without engine patches. When the game submits a matrix that is the identity plus an offset, the fix remembers the bound texture. It then switches the flag to `COUNT2` for each `DrawIndexedPrimitive` with that texture and back off afterwards. A flag the game set itself is left alone.
+- `CONFIRMED` in `fixes_test.cpp` (which matrices count) and `proxy_smoke.cpp` (`scroll_smoke`) through the system D3D8 runtime: the texture moves, the flag is restored, and another texture does not take over the movement.
+- `CONFIRMED` in the isolated main menu: the droplets stand still without the fix and run down the glass with it.
+- `CONFIRMED` in the manor (`C03-1`, [VD-05](VISUAL_DEFECTS.md#vd-05--rain-on-interior-windows)) at both captured views: the rain on the windows moves only with the fix. The views of `C01-1`, `C06-2` and `C08-3` look the same with and without it.
+- Off by default. `OPEN`: a play-through check by the owner.
+- Code lives in `src/fixes/scroll.{h,cpp}` and the `onTextureTransform` callback of `src/fixes/fix.h`.
+
+### `menulight`
+
+- Keeps the main menu's lamp amber ([VD-01a](VISUAL_DEFECTS.md#vd-01a--main-menu-lighting)). The post filter's last pass maps the picture through three colour tables, and the menu's tables turn the lamp white. The fix leaves that one `DrawPrimitive` out. The beam comes from other passes and stays.
+- The pass is recognized by the byte code of its pixel shader (`0x776178`). It is left out only while the game's own `InsideMainMenu` value is set, read as the game reads it at `0x56e09e`. Needs the hash-matched executable and those original bytes; otherwise the fix stays inactive.
+- `CONFIRMED` in the isolated main menu, mean RGB of the lamp: 68, 66, 66 in the original, 67, 52, 35 with the fix, 70, 55, 37 in OpenGL.
+- It follows the owner's preference for the OpenGL colour. The PS2 frames show a cold lamp.
+- `CONFIRMED` in `fixes_test.cpp`: recognition of the shader with comments, truncated, and against the other colour table shader.
+- Off by default. Code lives in `src/fixes/menulight.{h,cpp}` and the `onSkipPrimitive` callback of `src/fixes/fix.h`.
+
+### `glow`
+
+- Keeps light beams and glow as soft at high resolutions as at 640×480 ([VD-01a](VISUAL_DEFECTS.md#vd-01a--main-menu-lighting)). The post filter blurs in three buffers of half the back buffer (`0x5de0d0`) with four samples a fixed part of the screen apart. At high resolutions the samples skip pixels and a beam breaks into separate rays.
+- Changes the size of those buffers when the game creates them: 240 lines in the screen's proportions. The engine reads each buffer's real size, so nothing else changes. Buffers of any other size, and 640×480 itself, stay as they are.
+- `CONFIRMED` in the isolated main menu at 1280×720 and 1920×1080: the contrast between rays falls from 0.063 to 0.035 at the same brightness. The quarter-size mask buffer makes no visible difference and is left alone.
+- `CONFIRMED` in `C01-2`, `C06-2` and `C08-3` at 1920×1080: no artifacts, and lamps and lit windows look closer to 640×480.
+- `CONFIRMED` in `fixes_test.cpp` (sizes) and `proxy_smoke.cpp` (`glow_smoke`), including a change of resolution.
+- Off by default. Code lives in `src/fixes/glow.{h,cpp}` and the `onCreateRenderTarget` callback of `src/fixes/fix.h`.
+
 ### Proxy diagnostics
 
 - `Direct3DCreate8` resolves its caller through the proxy and Windows compatibility shim modules (`apphelp.dll`, `Ac*.dll`) before fixes check the call site. `INFERRED`: the first 0.1.0 log reported caller `755F1C2F` outside the executable and left the timer inactive, which matches the shim interposition the reference observed.
 - At log level 1 or higher, a vectored handler records up to 24 first-chance exceptions with module offsets and code addresses from the stack. It never handles an exception.
+- **Frame capture** (`[capture] Enabled=1`, off by default; `src/proxy/frame_capture.{h,cpp}`, formatting in `src/common/capture_format.{h,cpp}`). It changes no rendering. The proxy then logs the device's `D3DCAPS8`, the behavior flags and depth format, each distinct `CheckDeviceFormat` query, the first texture of each format, usage and pool plus every failed `CreateTexture`, and each distinct `ValidateDevice` result with its stage setup. F11 (`Key`) or the present count `AtPresent` starts a capture at the next frame: `frame.txt` lists every draw with its primitive count, vertex shader or FVF, pixel shader, stride, render target, viewport, projection, world translation (camera-space position, since the engine folds the view into the world matrix), and the render and texture stage states that changed since the previous draw (all of them on the first draw). `Clear` and `SetRenderTarget` calls are listed in order. Every managed or system-memory texture bound in the frame is saved as `tex-<pointer>.png` at the first mip level no larger than 256 pixels (DXT1–5, 16- and 32-bit RGB, A8, L8, A8L8 and V8U8 are decoded). States are read with the device's `Get*` methods, which the game's non-pure hardware device allows (`flags=0x40`).
+- `CONFIRMED` in `tests/native/capture_test.cpp` (state names and values, FVF names, change lists, DXT1/DXT5/A8R8G8B8/V8U8 decoding, PNG structure) and in the `capture_smoke` run of `proxy_smoke.cpp` through the system D3D8 runtime (one textured triangle: states, texture description, PNG, caps and texture log lines). `CONFIRMED` in the isolated main menu: 329 draws and 45 textures in one frame ([EXP-005](RESEARCH_LOG.md#exp-005--main-menu-post-filter-vd-01)).
 
 ### `menuscale` (retired)
 

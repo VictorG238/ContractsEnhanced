@@ -102,3 +102,122 @@ The tester expected the reference's on-screen F10 hint and found nothing on the 
 ## 2026-11-27 · Camera screen mapping for portals
 
 `CONFIRMED` in the owner's screenshot at a high field of view, with the camera planes and the level-of-detail angle already widened (log lines present): the building beyond the fence in the rain mission was still missing in a vertical band at the left edge. LLVM listings showed that the frustum builder `0x4378f0` also writes the camera's normalized screen mapping (`[+0x54] = 0.5/tan(angle/2)`, `[+0x3c] = 1/aspect`). The camera's world-to-screen methods use it, and the packet's copy of it feeds only the orthographic D3D branch. `INFERRED`: the room-gate (portal) test clipped openings to the stock window. Widening the camera's mapping fixed the building (`CONFIRMED`) but broke the HUD, which places its panels with the same mapping, though not its text. Restoring the mapping before Present or after the visible-set pass did not help, and drawing the HUD with the gameplay lens lost the text. A probe on the camera's virtual mapping methods saw no calls in 8640 frames, so the engine reads the packet's copy. The packet's screen-to-camera method `0x623f20` has separate call sites for the HUD (`0x588xxx`) and for the portal clip `0x6c22e0`, which unprojects an opening's screen rectangle into its planes. Only the portal clip's two calls are redirected now, and they widen the result. The camera, its mapping and the HUD are stock again. `CONFIRMED` in the game (owner, 140%): the building and the whole HUD, text included, are right. [Fix catalog](FIXES.md#aspect) · [Function registry](FUNCTION_REGISTRY.md)
+
+## EXP-005 · Main-menu post filter (VD-01)
+
+Question: why the main menu's window rain and lighting differ between the D3D and OpenGL renderers ([VD-01a and VD-01b](VISUAL_DEFECTS.md)).
+
+Setup: isolated copy `samples/local/game` of the hash-matched Steam executable (`189f8ce2…`), ReShade's `opengl32.dll` excluded, Steam running, `DefaultScene=MainMenu.gms`, 1280×720 window, `DisableDXT 1`, `PostFilterLOD 2` and the other video settings of the owner's `HitmanContracts.ini`. Proxy 0.4.0 plus the capture diagnostic, `framelimit` 60 FPS, `timer` on, `aspect` and `settings` off. Renderers switched with `DrawDll`. Screenshots taken with `PrintWindow` of the game window only, in bursts of 50–60 frames 300–400 ms apart to catch the periodic lightning.
+
+- `CONFIRMED` device: hardware vertex processing (`flags=0x40`, not pure), A8R8G8B8 back buffer, automatic D24S8 depth-stencil. The renderer refuses nothing it needs: the failed `CheckDeviceFormat` queries are P8, A8P8, R8G8B8, R3G3B2, A8R3G3B2 and X4R4G4B4, and no `CreateTexture` failed.
+- `CONFIRMED` frame structure (329 draws, capture at present 1500): an occlusion pass into a white-cleared 1280×720 target draws the scene black with texture alpha (draws 1–52); a mirrored camera draws the floor reflection into the scene target (53–127); the scene follows (128–216); a mask of one object is drawn into a black target (217–218); a 640×360 chain of four-tap `MULTIPLYADD` blurs (`TEXTUREFACTOR` 0x3f3f3f3f and 0x40404040) and pixel shaders 1–6 combines into the scene target; rain sprites (311), the menu (312–328) and a final copy to the back buffer (329) close the frame.
+- `CONFIRMED` the window glass is drawn twice (a 268-primitive strip at camera-space (−31, 59, 463), draws 194–195 and 120–121 in the reflection) with identical states: the droplet texture (256×128 A1R5G5B5, alpha 255 everywhere) `MODULATE2X` the vertex colour, `SRCALPHA/INVSRCALPHA`, no texture transform.
+- `CONFIRMED` in screenshots at `PostFilterLOD 2`: outside a flash the glass is dark in both renderers. During a flash D3D saturates the window and the room with a blue beam (window-region brightness 119–130 out of 255) and shows the droplets only inside the beam; OpenGL lights the whole glass evenly with the droplets visible (at most 42) and draws no beam. D3D's ambient tint is cold blue-grey, OpenGL's is warm.
+- `CONFIRMED` at `PostFilterLOD 0` in D3D: window-region brightness 9 outside a flash (OpenGL 9–10) and at most 45 in a flash, a warm tint (mean RGB 22, 18, 15), droplets across the whole glass during the flash and no beam, matching OpenGL. One difference remains: D3D's flash also lights 47 and the floor.
+- `INFERRED`: VD-01a and VD-01b are the D3D post filter (beam, glow and colour grade), not a missing glass effect. The OpenGL renderer draws no post filter at any `PostFilterLOD`, which also explains why OpenGL loses the tube glow in VD-03b. "Fixed in OpenGL" therefore means "without the post filter" for these entries.
+- `CONFIRMED` against two PS2 frames supplied by the owner (ambient and flash, from a video; `samples/local/exp-005/ps2-*.png`): the PS2 draws the cold tint and the blue beam. On the 4:3 centre of each frame the blue/red ratio is, ambient, PS2 1.28, D3D 1.10, OpenGL 0.74; flash, PS2 1.78, D3D 1.80, OpenGL 0.89. D3D with the post filter matches the console and OpenGL is the outlier, so VD-01a and VD-01b are not D3D defects.
+- `OPEN`, low confidence (flash timing not aligned between single frames): D3D lights 47 and the right of the room more in the flash (luminance 71 against 43), and lacks the PS2's faint residual glow at the top of the window in ambient light (25 against 9). Which post passes carry the beam, the glow and the tint; whether the other D3D-only entries (smoke, river dots, indoor rain) differ at `PostFilterLOD 0`, and how they compare with the PS2.
+
+Raw captures: `samples/local/game/contracts-enhanced-capture/`; screenshots: `samples/local/exp-005/` (both ignored).
+
+## EXP-006 · Mission captures of the video scenes (VD-02 to VD-08)
+
+Question: what the D3D renderer draws in the scenes of the remaining entries, before any comparison with `PostFilterLOD 0` or a console.
+
+Setup: the owner's live installation with the 0.4.0 proxy plus the capture diagnostic (`[capture] Enabled=1`, F11), 1920×1080 fullscreen, `PostFilterLOD 2`, `DisableDXT 1`, `WeatherEffects 1`, F10 hint on. Ten F11 captures taken by the owner on 2026-11-28 while playing to each scene of the video. No screenshot of the final image exists (the capture records draws and textures only), so each scene is identified from its textures.
+
+| Capture | Draws | Scene (`INFERRED` from textures) | Entry |
+|---|---|---|---|
+| `165003-694` | 240 | Romanian exterior: trucks, POLITIA livery, diamond plate | VD-08 area |
+| `165130-528`, `165134-703` | 588, 598 | Slaughterhouse: blood decals, tiles, grates, blue and red neon tube texture, smoke sprites | VD-02, VD-03a |
+| `165203-277` | 224 | River bank at night in the rain: reeds, foam, water ripples, a white crinkled hull, splash atlas | VD-04 |
+| `165446-317`, `165450-025` | 680, 713 | Square at night: POLITIA cars, blue light bar, a tree, a spiked railing | VD-08 |
+| `165520-575` | 802 | Rotterdam street: "Dirty Rabbit" neon, motorcycles, POLITIE sign | VD-06 |
+| `165910-948`, `170529-564` | 638, 425 | Manor: wood panelling, brick, trees and leaves, window panes, glass streak texture | VD-05 |
+| `170501-406` | 953 | Hong Kong: Cheung Chau Fish Restaurant signs, Chinese lettering, paper lanterns | VD-07 |
+
+- `CONFIRMED` every capture has the post-filter chain of EXP-005 (here at 960×540 and 480×270). The river capture runs it more than once per frame.
+- `CONFIRMED` one weather system in every rain scene (river, square, Rotterdam, manor, Hong Kong): a splash draw (a 64×128 A8R8G8B8 atlas of 2×4 round soft dots with opaque alpha, one indexed triangle list of 2860–6702 primitives, `SRCALPHA/ONE`, `FOGENABLE 0`, `ZWRITEENABLE 0`, `ZFUNC LESSEQUAL`, no stencil) followed by the streaks (vertex shader handle 0x7, A4R4G4B4 128×128 texture, 1800–16000 primitives in batches of up to 2000, `SRCALPHA/INVSRCALPHA`, fog on).
+- `CONFIRMED` stage 0's `TEXTURETRANSFORMFLAGS` stays at `COUNT2` after an environment-map draw (`TEXCOORDINDEX` `CAMERAREFLECTION`): the renderer sets it for the reflection and does not clear it for the next draws with plain texture coordinates. Blended draws with plain coordinates and `COUNT2` occur in every capture (9 to 89 runs per frame), among them the slaughterhouse smoke sprites (`165130` draws 523–530: 1D139270 and 14B54E70, A8R8G8B8 with soft alpha) and the splash draw of the square and the restaurant. The river's splash draw has `DISABLE`. The texture matrix itself is not recorded, so whether the leaked flag changes those coordinates is `OPEN`.
+- `CONFIRMED` the smoke sprites keep their soft alpha (A8R8G8B8, 170 and 225 alpha levels), and the streaks have 15 alpha levels (A4R4G4B4). `INFERRED`: `DisableDXT 1` does not reduce these effects to one-bit alpha; the one-bit A1R5G5B5 textures are the opaque or alpha-tested ones.
+- `CONFIRMED` the manor windows have a glass-streak layer in D3D: a 12-primitive draw of a 128×64 A1R5G5B5 texture (alpha 255 everywhere, mean brightness 26 out of 255), `MODULATE2X` the vertex colour, `SRCALPHA/ONE`, no texture transform (`165910` draw 543, `170529` draws 349–350), after the pane draw (`SRCALPHA/INVSRCALPHA`, depth write on).
+- `CONFIRMED` in the river scene the shiny objects get an additive camera-reflection pass: a texture of bright soft blobs (1CEC3470) over the white crinkled hull (draws 62–63) and a streaked map over a metal surface (64–65), `TEXTUREFACTOR` alpha 0x32 and 0x65. The water itself is a ripple texture drawn additively (118–119, `ZBIAS 3`).
+- `HYPOTHESIS` for VD-04: the bright round dots are the splash atlas, drawn unfogged and additively over the water, or the post filter's glow on them; the reflection pass on the hull is a second candidate. `HYPOTHESIS` for VD-02 and VD-03a: the leaked `COUNT2` transforms the smoke sprites' coordinates with the previous reflection's matrix, so they sample a part of the texture and lose their soft edges. `OPEN`: VD-05, VD-06 and VD-07 need the final image and the `PostFilterLOD 0` comparison before a cause can be named.
+
+Next data: the texture matrices of every stage with a texture transform, and the final frame, in each capture; then P0.8 at the same spots.
+
+Raw captures: `contracts-enhanced-capture/` in the owner's game folder (not in the repository).
+
+## EXP-007 · Fence culling (VD-08)
+
+Question: why the far half of the fence around the tree disappears, and which draws a fix may change.
+
+Setup: isolated copy `samples/local/game` of the hash-matched executable, 1280×720 windowed, `PostFilterLOD 2`, 60 FPS cap, `DefaultScene=<mission>\<mission>_MAIN.gms`. One Escape posted to the game window skips the opening cutscene. Screenshots are `PrintWindow` of the game window.
+
+Cause:
+
+- `CONFIRMED` in captures `165446` (draws 458–461) and `165450` (524–527): the fence is four triangle strips of 12 primitives, FVF `0x152`, `CULLMODE CW`, `SRCALPHA/INVSRCALPHA`, depth write on, no alpha test, with texture `HMC_C1_Metal_38a`, which only the level archive `C01-1` contains.
+- `CONFIRMED` static: the renderer culls unless the material has flag `0x80000`, which the engine's own debug text calls "twosided". The OpenGL renderer tests the same flag ([registry](FUNCTION_REGISTRY.md)). `INFERRED`: the defect is in the level data and OpenGL shows it too. `OPEN`: whether the consoles draw the far half.
+
+Replaying a captured view: the capture stores each draw's camera-space position, and the running level's node tree gives world positions. Distances between objects do not depend on the camera, so matching them recovers the owner's camera exactly. A test aid then writes that camera and its cell into the isolated process. It is not part of the proxy; the scripts are in `samples/local/scene-replay/`.
+
+| Capture | Mission | Objects matched | Entry |
+|---|---|---|---|
+| `165446`, `165450` | `C01-1` | 100 of 155, 73 of 118 | VD-08 |
+| `165910`, `170529` | `C03-1` | 230 of 242, 179 of 192 | VD-05 |
+| `165520` | `C06-2` (2 of 102 in `C06-1`) | 94 of 102 | VD-06 |
+| `170501` | `C08-3` (3 of 102 in `C08-1`) | 86 of 102 | VD-07 |
+
+`INFERRED` from one texture (`HMC_C1_Window_02a`, found only in `C01-2`): the slaughterhouse captures `165130` and `165134` (VD-02, VD-03a) are mission `C01-2`. The river (`165203`) is `OPEN`: its lily texture is in `C03-1`, `C08-1`, `C08-2` and `C08-4`.
+
+Results, original against fix at the same camera:
+
+- `CONFIRMED` without the fix, both square views lack the far half of the fence, as in the video.
+- `CONFIRMED` a first version that applied to every one-sided cut-out texture completed the fence, changed nothing visible in `C06-2` and `C08-3`, and **made the manor windows worse**: their second, outer grid appeared behind the inner one and covered the rain. Of 24 more views around the square, the four that differed most showed only lightning and moving soldiers, so no other railing in need of the fix was found; the rest were not inspected one by one.
+- `CONFIRMED` the final version, limited to the fence's texture, completes the fence in both views, also with `TextureResolution 2` (64×32), and leaves the manor view as in the original. `DisableDXT 0` still gave an A4R4G4B4 texture, so the DXT3 path is covered only by the decoder test.
+- Artifacts of the test aid, `CONFIRMED` to occur equally with the fix off: some black screenshots, and distant walls missing in some runs. Forcing the root cell overflows the engine's handle table and closes the game (`0x6b40fa`).
+
+Raw data: `samples/local/exp-007/` (not in the repository).
+
+## EXP-008 · Main-menu light and rain (VD-01)
+
+Question: why the main menu's lamp is white, its beam thin and its window rain still in D3D, when OpenGL shows an amber lamp and moving rain.
+
+Setup: isolated copy `samples/local/game` of the hash-matched executable, windowed, `PostFilterLOD 2`, 60 FPS cap, `DefaultScene=MainMenu.gms`. `PrintWindow` bursts of the game window from second 10 of the menu, so each run includes one or more lightning flashes of about 0.3 s.
+
+Beam:
+
+- `CONFIRMED` the blur buffers are half the back buffer (`0x5de0d0`). At 640×480 the beam is one soft shape; at 1280×720 and 1920×1080 it breaks into thin rays. `PostFilterLOD 1` and `3` change nothing.
+- `CONFIRMED` with the buffers forced to 427×240 at 1920×1080, the beam is as soft as at 640×480. Forcing the quarter-size mask to 213×120 as well changes nothing visible (ambient frames differ by 0.29 of 255).
+
+Colour:
+
+- `CONFIRMED` with the tables of pixel shader `0x776178` bypassed, the lamp is amber and the beam stays blue. Bypassing `0x776338` changes nothing in the menu.
+- `CONFIRMED` mean RGB of the lamp at 1280×720: original 68, 66, 66; last table pass left out 67, 52, 35; OpenGL 70, 55, 37.
+
+Rain:
+
+- `CONFIRMED` the running menu has one `ScrollTexture` object, for `HMC_MainScreen_Water_01a`, with a V speed of −0.4 repeats per second. The glass and the light on the floor both use that texture, in two layers each.
+- `CONFIRMED` static: D3D's texture setup submits the offset with `SetTransform(D3DTS_TEXTURE0)` and never sets `D3DTSS_TEXTURETRANSFORMFLAGS`; OpenGL's loads the same offset into its texture matrix. This also explains the leaked `COUNT2` of EXP-006: D3D textures scroll only while an earlier reflection draw has left the flag on.
+- `CONFIRMED` in flash frames up to 0.3 s apart: the droplets do not move in the original (frames match without any shift) and run down the glass with the fix.
+- `CONFIRMED` from the level's vertices, the size of one texture repeat along V and the resulting speed:
+
+| Surface | Layer | Units per repeat | Units per second |
+|---|---|---|---|
+| Glass | 1 | 143.6 | 57 |
+| Glass | 2 | 67.0 | 27 |
+| Floor | 1 | 215.9 | 86 |
+| Floor | 2 | 52.4 | 21 |
+
+The large drops therefore move 1.5 times faster on the floor than on the glass. That is the level's own data, the same in both renderers, and is left alone.
+
+Missions, `scroll` and `menulight` off against on at the owner's captured cameras, two screenshots 0.35 s apart:
+
+- `CONFIRMED` in `C03-1`, mean change of the window glass: 0.00 without the fix in both views, 2.48 and 2.42 with it. The lower part of the room changes by at most 0.13.
+- `CONFIRMED` in `C01-1`, `C06-2` and `C08-3`: `scroll` finds scrolling textures in each, and the views look the same. In `C06-2` nothing moves on the red shop windows, so this is not the cause of VD-06.
+- `CONFIRMED` in the log of all four missions: `menulight` never leaves the colour tables out.
+- Some second screenshots came out black. They were left out of the comparison, and the manor views were repeated.
+
+`OPEN`: normal play in the live game, and the PS2's wider beam.
+
+Raw data: `samples/local/exp-008/` (not in the repository).

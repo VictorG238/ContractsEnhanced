@@ -38,6 +38,17 @@ struct Fix {
     // sets `projection` to draw it with another lens; the submitted projection is restored after the draw.
     bool (*onOverlayDraw)(const d3d8::Matrix& current, unsigned width, unsigned height,
                           d3d8::Matrix& projection) = nullptr;
+    // Around each DrawIndexedPrimitive of the game. Returns true if it changed device state for this draw;
+    // onAfterIndexedDraw then restores it.
+    bool (*onBeforeIndexedDraw)(void* device) = nullptr;
+    void (*onAfterIndexedDraw)(void* device) = nullptr;
+    // Before a single-level render-target texture is created. May change its size.
+    void (*onCreateRenderTarget)(unsigned& width, unsigned& height, unsigned screenWidth,
+                                 unsigned screenHeight) = nullptr;
+    // After SetTransform(D3DTS_TEXTURE0).
+    void (*onTextureTransform)(void* device, const d3d8::Matrix& m) = nullptr;
+    // Before each DrawPrimitive of the game. Returns true to leave the draw out.
+    bool (*onSkipPrimitive)(void* device) = nullptr;
 };
 
 extern const Fix* const kFixes[];

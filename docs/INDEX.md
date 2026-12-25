@@ -10,6 +10,7 @@
 | [Research log](RESEARCH_LOG.md) | Chronology and reproducible runtime experiments. |
 | [Known issues](KNOWN_ISSUES.md) | Platform limits and cases that still need evidence. |
 | [Roadmap](ROADMAP.md) | Remaining engine comparisons and validation. |
+| [Visual defects](VISUAL_DEFECTS.md) | Rendering defects of the PC version (D3D against OpenGL and consoles), their evidence and the order of work. |
 | [Agent tooling](AGENT_TOOLING.md) | Skill selection and research tool order. |
 
 `CONFIRMED` records direct evidence. `INFERRED` records conclusions derived from observed facts. `HYPOTHESIS` records an untested explanation. `OPEN` records missing evidence or a pending decision. Static and runtime confirmations have separate scope.
@@ -19,6 +20,10 @@
 | [EXP-001](RESEARCH_LOG.md#exp-001--native-presentation-and-clock-baseline) | Native presentation and clock baseline, fixed and monitor-selected caps. |
 | [EXP-002](experiments/EXP-002_camera_aspect/README.md) | Camera aspect calculation, native menus and available hook boundaries. |
 | [EXP-003](RESEARCH_LOG.md#exp-003--fractional-clock-accumulation) | Win32 harness, live clock comparisons and an ultrawide windowed check. |
+| [EXP-005](RESEARCH_LOG.md#exp-005--main-menu-post-filter-vd-01) | Main-menu frame capture, D3D against OpenGL, and the post filter behind VD-01. |
+| [EXP-006](RESEARCH_LOG.md#exp-006--mission-captures-of-the-video-scenes-vd-02-to-vd-08) | Owner's F11 captures of the video scenes: scene identification, the weather draws and the leaked texture transform. |
+| [EXP-007](RESEARCH_LOG.md#exp-007--fence-culling-vd-08) | The one-sided fence of VD-08, the engine's "twosided" flag, and how to replay the owner's captured views. |
+| [EXP-008](RESEARCH_LOG.md#exp-008--main-menu-light-and-rain-vd-01) | The main menu's beam, colour tables and still rain, and why textures do not scroll in Direct3D. |
 
 | Tool | Purpose |
 |---|---|
