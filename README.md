@@ -39,6 +39,9 @@ while the game is running.
 | `shadows` | Gives each character's shadow one even darkness; the original darkens it twice on ground made of two layers, such as the cobbles in Rotterdam. Off by default (`[shadows] Enabled=1`) |
 | `reticle` | Keeps the cross of the Enforcer rifle's scope visible; in the original anything within about 50 metres hides it. Off by default (`[reticle] Enabled=1`) |
 
+The ten fixes from `twosided` to `reticle` are the **visual fixes**. The installer turns them on together with one option,
+selected by default. "Off by default" describes the `contracts-enhanced.ini` of the zip.
+
 ![The fence around the tree outside the asylum: the original game draws only its near half, Contracts Enhanced draws all of it](docs/images/fence-before-after.jpg)
 
 *`twosided`, original game on the left, same camera on the right. Brightness raised to make the fence visible.*

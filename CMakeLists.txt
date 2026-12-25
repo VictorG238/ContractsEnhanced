@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(ContractsEnhanced VERSION 0.4.0 LANGUAGES CXX)
+project(ContractsEnhanced VERSION 0.5.0 LANGUAGES CXX)
 
 if(NOT WIN32 OR NOT MSVC OR NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
   message(FATAL_ERROR "Contracts Enhanced requires the MSVC Win32 (x86) toolchain")
@@ -46,8 +46,9 @@ add_test(NAME capture_test COMMAND capture_test)
 
 add_executable(shadows_test tests/native/shadows_test.cpp)
 target_link_libraries(shadows_test PRIVATE contracts_fixes)
-add_test(NAME shadows_test COMMAND shadows_test)
-set_tests_properties(shadows_test PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 30)
+# It draws on a real Direct3D 8 device, so the release workflow treats it like the other _smoke tests.
+add_test(NAME shadows_smoke COMMAND shadows_test)
+set_tests_properties(shadows_smoke PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 30)
 
 add_executable(proxy_smoke tests/native/proxy_smoke.cpp)
 target_link_libraries(proxy_smoke PRIVATE user32)

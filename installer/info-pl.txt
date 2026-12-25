@@ -21,11 +21,18 @@ stronie)
   klatek. Pierwotnie czas gry zwalniał powyżej 60 FPS (0,94x przy 240 FPS,
   0,70x przy 360 FPS) i prawie stawał powyżej 1024 FPS.
 
+* Poprawki graficzne - naprawiają to, co gra rysuje źle lub czego nie rysuje:
+  nieruchomy deszcz na oknach, deszcz wewnątrz budynków, okrągłe kulki zamiast
+  rozbryzgów na wodzie, nierówne cienie, schodkowe snopy światła, szary dym w
+  rzeźni, brakującą połowę ogrodzenia i znikający krzyż w lunecie karabinu
+  Enforcer. Lampa w menu głównym dostaje ciepły kolor. Każdą można wyłączyć w
+  contracts-enhanced.ini.
+
 * Proporcje panoramiczne (eksperymentalne) - widok 3D jest rysowany w
-  proporcjach twojego ekranu zamiast rozciągania oryginalnego obrazu 4:3 i
-  pokazuje więcej sceny po bokach. Interfejs zostaje w rogach jak w oryginalnej
-  grze. Przerywniki filmowe i luneta karabinu zachowują oryginalne
-  rozciągnięcie.
+  proporcjach twojego ekranu zamiast rozciągania oryginalnego obrazu 4:3. Przy
+  16:9 widać mniej u góry i u dołu; zwiększ pole widzenia (F10), aby zobaczyć
+  więcej. Interfejs zostaje w rogach jak w oryginalnej grze. Przerywniki
+  filmowe i luneta karabinu zachowują oryginalne rozciągnięcie.
 
 JAK TO DZIAŁA - I CZEGO NIE DOTYKA
 ----------------------------------

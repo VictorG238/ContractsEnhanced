@@ -23,11 +23,19 @@ abwählen)
   Geschwindigkeit. Ursprünglich lief die Spielzeit über 60 FPS langsamer (0,94x
   bei 240 FPS, 0,70x bei 360 FPS) und blieb über 1024 FPS fast stehen.
 
+* Grafikkorrekturen - beheben, was das Spiel falsch oder gar nicht zeichnet:
+  Regen, der auf Fenstern stillsteht, in Räumen fällt oder auf Wasser runde
+  Kugeln bildet, ungleichmäßige Schatten, stufige Lichtstrahlen, den grauen
+  Rauch im Schlachthof, einen halb fehlenden Zaun und das Fadenkreuz, das im
+  Zielfernrohr des Enforcer-Gewehrs verschwindet. Die Lampe im Hauptmenü erhält
+  eine warme Farbe. Jede Korrektur lässt sich in contracts-enhanced.ini
+  abschalten.
+
 * Breitbild-Proportionen (experimentell) - die 3D-Ansicht wird in den
   Proportionen deines Bildschirms gezeichnet, statt das ursprüngliche 4:3-Bild
-  zu strecken, und zeigt mehr von der Szene an den Seiten. Das HUD bleibt wie
-  im Originalspiel in den Ecken. Zwischensequenzen und das Zielfernrohr behalten
-  die ursprüngliche Streckung.
+  zu strecken. Bei 16:9 ist oben und unten weniger zu sehen; ein größeres
+  Sichtfeld (F10) zeigt mehr. Das HUD bleibt wie im Originalspiel in den Ecken.
+  Zwischensequenzen und das Zielfernrohr behalten die ursprüngliche Streckung.
 
 WIE ES FUNKTIONIERT - UND WAS ES NICHT ANFASST
 ---------------------------------------------

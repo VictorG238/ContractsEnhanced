@@ -6,6 +6,8 @@ The reference is Hitman 2 Enhanced 0.9.0 at [d475810](https://github.com/VictorG
 
 ## Registered fixes
 
+Since 0.5.0 the installer's *Visual fixes* option (task `visuals`, selected by default) sets `Enabled=1` for `twosided`, `scroll`, `menulight`, `smoke`, `textures`, `glow`, `splash`, `indoorrain`, `shadows` and `reticle` together. On an update it leaves their values alone if any of them is on, and turns on only the sections the file does not have. "Off by default" below describes the shipped `contracts-enhanced.ini`. `tests/test_installer.py` checks that the installer sets every fix of that file.
+
 ### `framelimit`
 
 - Successful Direct3D 8 `Present` calls are paced using QPC deadlines and a waitable timer. A frame that overruns a full period resets the schedule. The cap uses the public D3D8 interface.

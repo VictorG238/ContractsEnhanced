@@ -23,10 +23,18 @@ QUÉ SE ARREGLA (puedes activar o desactivar cada uno en la página siguiente)
   por encima de 60 FPS (0,94x a 240 FPS, 0,70x a 360 FPS) y casi se detenía por
   encima de 1024 FPS.
 
+* Arreglos visuales - corrigen lo que el juego dibuja mal o no dibuja: lluvia
+  inmóvil en las ventanas, lluvia dentro de los edificios o que cae al agua como
+  bolas redondas, sombras desiguales, haces de luz escalonados, el humo gris del
+  matadero, media valla que falta y la cruz que desaparece en la mira del rifle
+  Enforcer. La lámpara del menú principal tiene un color cálido. Cada uno se
+  puede desactivar en contracts-enhanced.ini.
+
 * Proporciones panorámicas (experimental) - la vista 3D se dibuja con las
-  proporciones de tu pantalla en lugar de estirar la imagen 4:3 original, y
-  muestra más escena a los lados. El HUD sigue en las esquinas como en el juego
-  original. Las cinemáticas y la mira del rifle mantienen el estirado original.
+  proporciones de tu pantalla en lugar de estirar la imagen 4:3 original. A 16:9
+  se ve menos por arriba y por abajo; sube el campo de visión (F10) para ver
+  más. El HUD sigue en las esquinas como en el juego original. Las cinemáticas y
+  la mira del rifle mantienen el estirado original.
 
 CÓMO FUNCIONA - Y QUÉ NO TOCA
 -----------------------------

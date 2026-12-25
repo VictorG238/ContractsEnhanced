@@ -20,10 +20,18 @@ WHAT GETS FIXED (you can switch each one on or off on the next page)
   Originally game time ran slower above 60 FPS (0.94x at 240 FPS, 0.70x at
   360 FPS) and almost stopped above 1024 FPS.
 
+* Visual fixes - correct what the game draws wrong or leaves out: rain that
+  stands still on windows, falls inside rooms or lands on water as round balls;
+  uneven shadows; stepped light beams; the grey smoke in the slaughterhouse; a
+  half-missing fence; and the cross that disappears in the Enforcer's scope.
+  The main menu's lamp gets a warm colour. Each one can be switched off in
+  contracts-enhanced.ini.
+
 * Widescreen proportions (experimental) - the 3D view is drawn in your
-  screen's proportions instead of stretching the original 4:3 image, and shows
-  more of the scene at the sides. The HUD stays in the corners as in the
-  original game. Cutscenes and the sniper scope keep the original stretch.
+  screen's proportions instead of stretching the original 4:3 image. At 16:9
+  you see less at the top and bottom; raise the field of view (F10) to see
+  more. The HUD stays in the corners as in the original game. Cutscenes and the
+  sniper scope keep the original stretch.
 
 HOW IT WORKS - AND WHAT IT DOES NOT TOUCH
 -----------------------------------------

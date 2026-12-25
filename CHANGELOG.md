@@ -1,18 +1,19 @@
 # Changelog
 
-## Unreleased
+## 0.5.0
 
+- Ten visual fixes, listed below. The installer turns them on together with one new option, "Visual fixes", selected by default; updating keeps the ones you switched off by hand. In the zip they are off: set `Enabled=1` in their sections of `contracts-enhanced.ini`. They have been tested in short sessions in all 13 missions, not in a complete play-through; please report anything that looks wrong.
 - Fix the cramped view on screens wider than 16:9 with widescreen proportions. They now keep the height of view of 16:9 and show more at the sides: at 21:9, 100% is 84° across instead of 67°. Up to 16:9 nothing changes: 100% is still the game's normal angle, 67° in the first mission. The panel's help line now names the default.
-- Add the `twosided` fix, off by default. It draws the far half of the fence around the tree outside the asylum (mission `C01-1`), which the original game leaves out. No other surface changes.
-- Add the `scroll` fix, off by default. It moves the textures a level sets in motion, such as the rain on the windows of the main menu, the manor and the red-lit shop in mission `C06-2`. The game's Direct3D renderer calculates the movement but never switches it on. In the main menu, the rain's light on the floor runs at the same speed as the rain on the window.
-- Add the `menulight` fix, off by default. It keeps the main menu's lamp in its warm colour, as the OpenGL renderer shows it, together with the blue beam of the lightning. Missions keep their colours.
-- Add the `smoke` fix, off by default. It gives the slaughterhouse (mission `C01-2`) the blue-green smoke and walls that the OpenGL renderer shows, and keeps the glow of its lamps and blue tubes. The original turns that mission half grey. Other missions keep their colours.
-- Add the `textures` fix, off by default. With a `DisableDXT` line in `HitmanContracts.ini`, even `DisableDXT 0`, the game cuts its textures to 16 or 32 levels per colour, and soft lights such as the beam over the club's dance floor break into steps. The fix keeps their full colours.
-- Add the `glow` fix, off by default. Light beams and glow keep the softness they have at 640x480 instead of breaking into thin rays at higher resolutions.
-- Add the `splash` fix, off by default. Rain on water shows small splashes instead of round balls, as on the river where mission `C03-1` starts. Splashes on the ground look as before.
-- Add the `indoorrain` fix, off by default. It no longer rains inside rooms seen from within, such as the restaurant of mission `C08-3`. Rain outdoors looks the same, slightly thinner at the edges of the view.
-- Add the `shadows` fix, off by default. A character's shadow has the same darkness all over instead of a darker patch where the ground is made of two layers, such as the cobbles where mission `C06-2` starts.
-- Add the `reticle` fix, off by default. The scope of the Enforcer rifle always shows its cross. In the original anything within about 50 metres hides it. The other rifles never lost theirs.
+- Add the `twosided` fix. It draws the far half of the fence around the tree outside the asylum (mission `C01-1`), which the original game leaves out. No other surface changes.
+- Add the `scroll` fix. It moves the textures a level sets in motion, such as the rain on the windows of the main menu, the manor and the red-lit shop in mission `C06-2`. The game's Direct3D renderer calculates the movement but never switches it on. In the main menu, the rain's light on the floor runs at the same speed as the rain on the window.
+- Add the `menulight` fix. It keeps the main menu's lamp in its warm colour, as the OpenGL renderer shows it, together with the blue beam of the lightning. Missions keep their colours.
+- Add the `smoke` fix. It gives the slaughterhouse (mission `C01-2`) the blue-green smoke and walls that the OpenGL renderer shows, and keeps the glow of its lamps and blue tubes. The original turns that mission half grey. Other missions keep their colours.
+- Add the `textures` fix. With a `DisableDXT` line in `HitmanContracts.ini`, even `DisableDXT 0`, the game cuts its textures to 16 or 32 levels per colour, and soft lights such as the beam over the club's dance floor break into steps. The fix keeps their full colours.
+- Add the `glow` fix. Light beams and glow keep the softness they have at 640x480 instead of breaking into thin rays at higher resolutions.
+- Add the `splash` fix. Rain on water shows small splashes instead of round balls, as on the river where mission `C03-1` starts. Splashes on the ground look as before.
+- Add the `indoorrain` fix. It no longer rains inside rooms seen from within, such as the restaurant of mission `C08-3`. Rain outdoors looks the same, slightly thinner at the edges of the view.
+- Add the `shadows` fix. A character's shadow has the same darkness all over instead of a darker patch where the ground is made of two layers, such as the cobbles where mission `C06-2` starts.
+- Add the `reticle` fix. The scope of the Enforcer rifle always shows its cross. In the original anything within about 50 metres hides it. The other rifles never lost theirs.
 - Add a frame capture diagnostic for rendering research (`[capture] Enabled=1`, off by default). F11 writes the next frame's draw calls, their render and texture states and the frame's textures as PNG files to `contracts-enhanced-capture\`; the log also records the device capabilities and the format checks and texture creations the renderer makes.
 
 ## 0.4.0

@@ -22,10 +22,18 @@ O QUE É CORRIGIDO (podes ligar ou desligar cada uma na página seguinte)
   número de FPS. Originalmente o tempo do jogo andava mais devagar acima de 60
   FPS (0,94x a 240 FPS, 0,70x a 360 FPS) e quase parava acima de 1024 FPS.
 
+* Correções visuais - corrigem o que o jogo desenha mal ou não desenha: chuva
+  parada nas janelas, chuva dentro dos edifícios ou que cai na água como bolas
+  redondas, sombras desiguais, feixes de luz em degraus, o fumo cinzento do
+  matadouro, meia vedação em falta e a cruz que desaparece na mira da
+  espingarda Enforcer. A lâmpada do menu principal fica com uma cor quente.
+  Cada uma pode ser desligada em contracts-enhanced.ini.
+
 * Proporções panorâmicas (experimental) - a vista 3D é desenhada nas
-  proporções do teu ecrã em vez de esticar a imagem 4:3 original, e mostra mais
-  cena nos lados. O HUD fica nos cantos como no jogo original. As cenas
-  animadas e a mira da espingarda mantêm o esticamento original.
+  proporções do teu ecrã em vez de esticar a imagem 4:3 original. A 16:9 vê-se
+  menos em cima e em baixo; aumenta o campo de visão (F10) para veres mais. O
+  HUD fica nos cantos como no jogo original. As cenas animadas e a mira da
+  espingarda mantêm o esticamento original.
 
 COMO FUNCIONA - E O QUE NÃO TOCA
 --------------------------------

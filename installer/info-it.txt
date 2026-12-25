@@ -22,10 +22,18 @@ COSA VIENE CORRETTO (puoi attivare o disattivare ognuna nella pagina seguente)
   qualsiasi numero di FPS. In origine il tempo di gioco rallentava sopra i 60
   FPS (0,94x a 240 FPS, 0,70x a 360 FPS) e si fermava quasi sopra i 1024 FPS.
 
+* Correzioni grafiche - sistemano ciò che il gioco disegna male o non disegna:
+  pioggia ferma sulle finestre, pioggia dentro gli edifici o che cade in acqua
+  come palline rotonde, ombre non uniformi, fasci di luce a gradini, il fumo
+  grigio del mattatoio, mezza recinzione mancante e la croce che sparisce nel
+  mirino del fucile Enforcer. La lampada del menu principale prende un colore
+  caldo. Ognuna si può disattivare in contracts-enhanced.ini.
+
 * Proporzioni widescreen (sperimentale) - la vista 3D viene disegnata nelle
-  proporzioni del tuo schermo invece di stirare l'immagine 4:3 originale, e
-  mostra più scena ai lati. L'HUD resta negli angoli come nel gioco originale.
-  I filmati e il mirino del fucile mantengono lo stiramento originale.
+  proporzioni del tuo schermo invece di stirare l'immagine 4:3 originale. In
+  16:9 si vede meno in alto e in basso; aumenta il campo visivo (F10) per
+  vedere di più. L'HUD resta negli angoli come nel gioco originale. I filmati e
+  il mirino del fucile mantengono lo stiramento originale.
 
 COME FUNZIONA - E COSA NON TOCCA
 --------------------------------

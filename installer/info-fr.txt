@@ -23,11 +23,18 @@ CE QUI EST CORRIGÉ (chaque correctif peut être activé ou non à la page suiva
   au-delà de 60 FPS (0,94x à 240 FPS, 0,70x à 360 FPS) et s'arrêtait presque
   au-delà de 1024 FPS.
 
+* Correctifs visuels - corrigent ce que le jeu dessine mal ou ne dessine pas :
+  pluie immobile sur les fenêtres, pluie à l'intérieur des bâtiments ou qui
+  tombe sur l'eau en boules rondes, ombres inégales, faisceaux de lumière en
+  escalier, fumée grise de l'abattoir, moitié de clôture manquante et croix qui
+  disparaît dans la lunette du fusil Enforcer. La lampe du menu principal prend
+  une couleur chaude. Chacun peut être désactivé dans contracts-enhanced.ini.
+
 * Proportions écran large (expérimental) - la vue 3D est dessinée aux
-  proportions de ton écran au lieu d'étirer l'image 4:3 d'origine, et montre
-  davantage de décor sur les côtés. L'interface reste dans les coins comme dans
-  le jeu d'origine. Les cinématiques et la lunette du fusil gardent l'étirement
-  d'origine.
+  proportions de ton écran au lieu d'étirer l'image 4:3 d'origine. En 16:9, on
+  voit moins en haut et en bas ; augmente le champ de vision (F10) pour en voir
+  plus. L'interface reste dans les coins comme dans le jeu d'origine. Les
+  cinématiques et la lunette du fusil gardent l'étirement d'origine.
 
 COMMENT ÇA MARCHE - ET CE QUI N'EST PAS TOUCHÉ
 ----------------------------------------------

@@ -9,15 +9,15 @@ work on any version. Only the Direct3D renderer (`DrawDll RenderD3D.dll`, the de
 
 1. Exit the game and run `ContractsEnhanced-Setup-<version>.exe`. Choose your language.
 2. Read the page that lists what is installed, then choose the fixes. A new configuration enables the F10 settings
-   panel, the frame-rate limit at your monitor's refresh rate and the game clock fix. The widescreen proportions are
-   experimental and off by default.
+   panel, the frame-rate limit at your monitor's refresh rate, the game clock fix and the ten visual fixes (one option
+   for all of them). The widescreen proportions are experimental and off by default.
 3. Confirm the detected Steam folder, or browse to the folder that contains `HitmanContracts.exe`. Setup refuses a
    folder that already has a `d3d8.dll` from another mod, asks before installing on an untested game version, and
    reports a folder that cannot be written without administrator rights.
 4. Start the game through Steam and press **F10** in the main menu.
 
 On update the installer keeps your `contracts-enhanced.ini` and only sets the `Enabled` keys of the fixes to your
-choices. Uninstall from Windows Settings > Apps > Installed apps > Contracts Enhanced: it removes `d3d8.dll`,
+choices. Visual fixes that you switched off by hand stay off as long as another one is on. Uninstall from Windows Settings > Apps > Installed apps > Contracts Enhanced: it removes `d3d8.dll`,
 `contracts-enhanced.ini`, `contracts-enhanced.log` and the `Contracts Enhanced Support` folder. It does not remove a
 `d3d8.dll` that another mod put in place.
 

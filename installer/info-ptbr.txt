@@ -21,10 +21,18 @@ O QUE É CORRIGIDO (você pode ligar ou desligar cada uma na próxima página)
   FPS. Originalmente o tempo do jogo ficava mais lento acima de 60 FPS (0,94x a
   240 FPS, 0,70x a 360 FPS) e quase parava acima de 1024 FPS.
 
+* Correções visuais - corrigem o que o jogo desenha errado ou não desenha:
+  chuva parada nas janelas, chuva dentro dos prédios ou que cai na água como
+  bolas redondas, sombras desiguais, feixes de luz em degraus, a fumaça cinza
+  do matadouro, metade de uma cerca ausente e a cruz que some na mira do rifle
+  Enforcer. A lâmpada do menu principal ganha uma cor quente. Cada uma pode ser
+  desligada em contracts-enhanced.ini.
+
 * Proporções widescreen (experimental) - a visão 3D é desenhada nas proporções
-  da sua tela em vez de esticar a imagem 4:3 original, e mostra mais cena nas
-  laterais. O HUD fica nos cantos como no jogo original. As cutscenes e a mira
-  do rifle mantêm o esticamento original.
+  da sua tela em vez de esticar a imagem 4:3 original. Em 16:9 aparece menos em
+  cima e embaixo; aumente o campo de visão (F10) para ver mais. O HUD fica nos
+  cantos como no jogo original. As cutscenes e a mira do rifle mantêm o
+  esticamento original.
 
 COMO FUNCIONA - E O QUE NÃO MEXE
 --------------------------------

@@ -103,6 +103,7 @@ Name: "hi"; MessagesFile: "languages\Hindi.islu"; InfoBeforeFile: "info-hi.txt"
 Name: "settings"; Description: "{cm:TaskSettings}"; GroupDescription: "{cm:GroupFixes}"
 Name: "framelimit"; Description: "{cm:TaskFrameLimit}"; GroupDescription: "{cm:GroupFixes}"
 Name: "timer"; Description: "{cm:TaskTimer}"; GroupDescription: "{cm:GroupFixes}"
+Name: "visuals"; Description: "{cm:TaskVisuals}"; GroupDescription: "{cm:GroupFixes}"
 Name: "aspect"; Description: "{cm:TaskAspect}"; GroupDescription: "{cm:GroupFixes}"; Flags: unchecked
 
 ; Texts of each language (custom messages + the standard messages we override).
@@ -153,6 +154,8 @@ const
   SteamAppKey = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Steam App 247430';
   SteamGamePath = 'steamapps\common\Hitman Contracts';
   ProxyMarker = 'Contracts Enhanced ';
+  // Sections of contracts-enhanced.ini that the "visuals" task turns on together.
+  VisualFixes = 'twosided,scroll,menulight,smoke,textures,glow,splash,indoorrain,shadows,reticle';
 
 function IsGameDir(const Dir: String): Boolean;
 begin
@@ -298,6 +301,28 @@ begin
   SetIniString(Fix, 'Enabled', Value, ExpandConstant('{app}\contracts-enhanced.ini'));
 end;
 
+// One choice for all visual fixes. If the file already has some of them on, the player's own choices stay as they are
+// and only the fixes that the file does not know yet are turned on.
+procedure SetVisualFixes;
+var
+  Ini: String;
+  Fixes: TArrayOfString;
+  I: Integer;
+  Chosen: Boolean;
+begin
+  Ini := ExpandConstant('{app}\contracts-enhanced.ini');
+  Fixes := StringSplit(VisualFixes, [','], stAll);
+  Chosen := False;
+  for I := 0 to GetArrayLength(Fixes) - 1 do
+    if GetIniString(Fixes[I], 'Enabled', '', Ini) = '1' then
+      Chosen := True;
+  for I := 0 to GetArrayLength(Fixes) - 1 do
+    if not WizardIsTaskSelected('visuals') then
+      SetIniString(Fixes[I], 'Enabled', '0', Ini)
+    else if not Chosen or (GetIniString(Fixes[I], 'Enabled', '', Ini) = '') then
+      SetIniString(Fixes[I], 'Enabled', '1', Ini);
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssPostInstall then begin
@@ -305,5 +330,6 @@ begin
     SetFix('framelimit');
     SetFix('timer');
     SetFix('aspect');
+    SetVisualFixes;
   end;
 end;
