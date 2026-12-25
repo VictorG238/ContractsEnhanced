@@ -29,11 +29,12 @@ while the game is running.
 | `timer` | The game clock runs at real speed at any frame rate. Without it game time slows above 60 FPS (0.94x at 240 FPS, 0.70x at 360) and nearly stops above 1024 |
 | `aspect` | Experimental: the 3D view uses your screen's proportions (Hor+) instead of the stretched 4:3 lens. The HUD stays in the corners as in the original game |
 | `twosided` | Draws the whole fence around the tree outside the asylum; the original leaves out its far half. Off by default (`[twosided] Enabled=1` in `contracts-enhanced.ini`) |
-| `scroll` | Moves scrolling textures, such as the rain running down the windows of the main menu and the manor, which Direct3D draws still. Off by default (`[scroll] Enabled=1`) |
+| `scroll` | Moves scrolling textures, such as the rain on the windows of the main menu, the manor and the red-lit shop in Rotterdam, which Direct3D draws still. Off by default (`[scroll] Enabled=1`) |
 | `menulight` | Gives the main menu's lamp its warm colour, as in the OpenGL renderer, and keeps the blue beam of the lightning. Off by default (`[menulight] Enabled=1`) |
 | `smoke` | Gives the slaughterhouse its blue-green smoke and walls, as in the OpenGL renderer, and keeps the glow of its lamps and blue tubes. Off by default (`[smoke] Enabled=1`) |
 | `textures` | Keeps soft lights smooth, such as the beam over the club's dance floor, when `HitmanContracts.ini` has a `DisableDXT` line; the original breaks them into steps. Off by default (`[textures] Enabled=1`) |
 | `glow` | Keeps light beams and glow as soft at high resolutions as at 640x480; the original breaks them into thin rays. Off by default (`[glow] Enabled=1`) |
+| `splash` | Draws the rain's splashes on water as splashes, such as on the river at the start of the manor mission; the original draws round balls. Off by default (`[splash] Enabled=1`) |
 
 ![The fence around the tree outside the asylum: the original game draws only its near half, Contracts Enhanced draws all of it](docs/images/fence-before-after.jpg)
 
@@ -46,6 +47,14 @@ while the game is running.
 ![The meat truck and the club's dance floor in the slaughterhouse: grey smoke and walls and a stepped light beam in the original game, blue-green smoke and walls and a smooth beam with Contracts Enhanced](docs/images/slaughterhouse-before-after.gif)
 
 *`smoke`, `textures` and `glow` in the truck and over the club's dance floor, original game on the left, same cameras on the right.*
+
+![The river by the manor and the red shop windows in Rotterdam: round balls on the water and still rain on the glass in the original game, small splashes and running rain with Contracts Enhanced](docs/images/river-before-after.gif)
+
+*`splash` on the river and `scroll` on the red shop windows, original game on the left, same cameras on the right. The river's brightness is raised. The Xbox 360 version shows the same balls as the original.*
+
+![Two missions at 1920x1080: the original game stretches its 4:3 picture and widens Agent 47, Contracts Enhanced keeps the proportions and shows more at both sides](docs/images/fov-before-after.jpg)
+
+*`aspect` at 100 % field of view, original game on the left, same cameras on the right. The dashed lines mark where the original view ends.*
 
 A wider field of view or Hor+ also widens what the engine draws: its culling frustum, its level-of-detail angle and
 the clip of openings between rooms follow the view, so walls and buildings at the screen edges are not cut off.

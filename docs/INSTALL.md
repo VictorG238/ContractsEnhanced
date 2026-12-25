@@ -44,6 +44,7 @@ choices. Uninstall from Windows Settings > Apps > Installed apps > Contracts Enh
 | `[smoke] Enabled` | `1` gives the slaughterhouse (mission `C01-2`) its blue-green smoke and walls, as in the OpenGL renderer, and keeps the glow of its lamps and tubes. `0` by default. |
 | `[textures] Enabled` | `1` keeps the colours of textures smooth when `HitmanContracts.ini` has a `DisableDXT` line (with any value), which otherwise breaks soft lights into steps. `0` by default. |
 | `[glow] Enabled` | `1` keeps light beams and glow as soft at high resolutions as at 640×480. `0` by default. |
+| `[splash] Enabled` | `1` draws the rain's splashes on water as splashes instead of round balls, as on the river of mission `C03-1`. Steam 1.0.0.175 only. `0` by default. |
 | `[log] Level` | `0` silent, `1` setup and fix status, `2` adds projection and frame cadence diagnostics. |
 | `[capture] Enabled`, `Key`, `AtPresent`, `Vertices` | Rendering research only, off by default. Logs device capabilities, format checks, texture creation and `ValidateDevice` results; the key (default 122, F11) or the present count `AtPresent` writes one frame's draws and textures to `contracts-enhanced-capture\`. `Vertices=1` adds texture matrices and vertex colours. |
 

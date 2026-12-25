@@ -214,7 +214,8 @@ The large drops therefore move 1.5 times faster on the floor than on the glass. 
 Missions, `scroll` and `menulight` off against on at the owner's captured cameras, two screenshots 0.35 s apart:
 
 - `CONFIRMED` in `C03-1`, mean change of the window glass: 0.00 without the fix in both views, 2.48 and 2.42 with it. The lower part of the room changes by at most 0.13.
-- `CONFIRMED` in `C01-1`, `C06-2` and `C08-3`: `scroll` finds scrolling textures in each, and the views look the same. In `C06-2` nothing moves on the red shop windows, so this is not the cause of VD-06.
+- `CONFIRMED` in `C01-1` and `C08-3`: `scroll` finds scrolling textures in each, and the views look the same.
+- Corrected by EXP-012: this entry said that nothing moves on the red shop windows of `C06-2` and that `scroll` is not the answer to VD-06. That run pressed Escape to skip a cutscene, but `C06-2` has none, so the pause menu froze the scene.
 - `CONFIRMED` in the log of all four missions: `menulight` never leaves the colour tables out.
 - Some second screenshots came out black. They were left out of the comparison, and the manor views were repeated.
 
@@ -330,3 +331,36 @@ Setup: isolated copy, 1280×720 window (1280×540 for 21:9), `aspect` and `setti
 `OPEN`: normal play, first-person and scope views, cutscenes, and very wide screens in fullscreen.
 
 Raw data: `samples/local/exp-011/` (not in the repository).
+
+## EXP-012 · Red shop windows and river splashes (VD-06, VD-04)
+
+Questions: what is wrong with the red shop windows of `C06-2`, and what the bright dots on the river of `C03-1` are.
+
+Setup: isolated copy, 1280×720 window. Shop windows at the owner's camera (capture `165520`) without pressing Escape, since `C06-2` has no cutscene and Escape opens the pause menu. River at the start of the mission, after its cutscene.
+
+Shop windows:
+
+- `CONFIRMED` the level's scrolling textures include `HMC_C6_Water_03a`, the additive rain layer on both panes (V speed 0.4), and `HMC_C6_Plastic_10b`, the string of lights around the left window (U speed 3).
+- `CONFIRMED` without `scroll` nothing moves on the glass (correlation with a downward shift 0.11). With it the rain runs down at about 35 pixels per second (0.65 over 161 pairs of frames), and the lights run. It is the defect of VD-05 and VD-01b.
+- This corrects EXP-008, whose run had opened the pause menu.
+
+River:
+
+- `CONFIRMED` D3D shows the dots at `PostFilterLOD 2` and at `0`, so they are not the post filter's. OpenGL shows none.
+- `CONFIRMED` in a frame capture and in the routine's own input: the dots are the rain's splashes. Their picture is `Rain_Splasha`, a sheet of small splash shapes, and `0x5d9a90` draws them on the river's splash triangles, at the height of the water's surface.
+- `CONFIRMED` static: OpenGL's version of that routine (`0x6bd110`) returns at once.
+- `CONFIRMED` each splash is centred on the surface, 22 units across. The river's water is drawn after the splashes, additively and without writing depth, so their lower halves stay visible. On the street of `C06-2` the ground hides them.
+- `CONFIRMED` by changing the four numbers in the running game, then with the `splash` fix: with the lower half cut off, the balls become small splashes.
+- `CONFIRMED` on the street of `C06-2` with the fix off and on: the splashes on the pavement and the road have the same shape and size.
+- `CONFIRMED` with `splash`, `scroll`, `smoke` and `textures` on, the main menu and all 13 missions start. The white start of `C01-1` is the same with `splash` off. `C08-4` has no cutscene either: Escape opens its pause menu.
+
+Xbox 360, from a 12-second recording by the owner (1920×1080) that begins at the same start view:
+
+- `CONFIRMED` the river has the same whole balls. Mean per frame on the same stretch of river: 15.4 on the Xbox 360, 19.1 on the PC. On the bank the ground hides their lower half there too.
+- `CONFIRMED` the balls are round there (height to width 1.16) and flat on the PC (0.83), whose original lens stretches the picture.
+- `CONFIRMED` in the recording more than half of the picture is black (54% of the pixels below 3 of 255, against 3% on the PC), and the boat and the banks can hardly be seen. `OPEN`: whether the console or the recording darkens it.
+- `INFERRED`: the balls are the game's own design flaw, shared by both versions, and not a fault of the PC's D3D renderer.
+
+`OPEN`: normal play, the PS2's river, and water in other missions.
+
+Raw data: `samples/local/exp-012/` (not in the repository).

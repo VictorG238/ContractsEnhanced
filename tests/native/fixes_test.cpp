@@ -6,6 +6,7 @@
 #include "../../src/fixes/glow.h"
 #include "../../src/fixes/menulight.h"
 #include "../../src/fixes/smoke.h"
+#include "../../src/fixes/splash.h"
 #include "../../src/fixes/menuscale.h"
 #include "../../src/fixes/scroll.h"
 #include "../../src/fixes/twosided.h"
@@ -79,6 +80,47 @@ extern "C" __declspec(naked) void CallSiteReplica() {
     }
 }
 
+// Replica of the splash routine's tables at 0x5d9bde and 0x5d9ec2: the four corners' offsets from the centre (x, y, z),
+// then their places in the picture (u, v). EDI receives the 20 floats.
+extern "C" __declspec(naked) void SplashTablesReplica() {
+    __asm {
+        push ebx
+        push esi
+        sub esp, 1D0h
+        xor ebx, ebx
+        mov dword ptr [esp+0DCh], 0BF000000h
+        mov dword ptr [esp+0E0h], 0BF000000h
+        mov dword ptr [esp+0E4h], ebx
+        mov dword ptr [esp+0E8h], 3F000000h
+        mov dword ptr [esp+0ECh], 0BF000000h
+        mov dword ptr [esp+0F0h], ebx
+        mov dword ptr [esp+0F4h], 3F000000h
+        mov dword ptr [esp+0F8h], 3F000000h
+        mov dword ptr [esp+0FCh], ebx
+        mov dword ptr [esp+100h], 0BF000000h
+        mov dword ptr [esp+104h], 3F000000h
+        mov dword ptr [esp+108h], ebx
+        mov dword ptr [esp+1B0h], 0
+        mov dword ptr [esp+1B4h], 0
+        mov dword ptr [esp+1B8h], 3F800000h
+        mov dword ptr [esp+1BCh], 0
+        mov dword ptr [esp+1C0h], 3F800000h
+        mov dword ptr [esp+1C4h], 3F800000h
+        mov dword ptr [esp+1C8h], 0
+        mov dword ptr [esp+1CCh], 3F800000h
+        lea esi, [esp+0DCh]
+        mov ecx, 12
+        rep movsd
+        lea esi, [esp+1B0h]
+        mov ecx, 8
+        rep movsd
+        add esp, 1D0h
+        pop esi
+        pop ebx
+        ret
+    }
+}
+
 namespace {
 
 uint8_t* CodeOf(void (*function)()) {
@@ -132,6 +174,20 @@ __declspec(noinline) float RunKeepingXmm0(const void* site, void* camera, void* 
         pop esi
     }
     return result;
+}
+
+struct SplashTables {
+    float corner[4][3];
+    float picture[4][2];
+};
+
+__declspec(noinline) void RunSplashTables(const void* site, SplashTables* tables) {
+    __asm {
+        push edi
+        mov edi, tables
+        call site
+        pop edi
+    }
 }
 
 int failures = 0;
@@ -221,6 +277,37 @@ int main() {
         Check(WriteCall(callSite, original, reinterpret_cast<const void*>(&CallTargetTwo)) == nullptr &&
                   callSite[0] == 0xe8 && run() == 2,
               "WriteCall redirects the call and keeps it a call");
+    }
+
+    // The splash tables: only the lower corners move, up to the centre, and the picture is cut instead of squeezed.
+    {
+        uint8_t* code = CodeOf(&SplashTablesReplica);
+        const auto find = [code](const char* instruction) {
+            uint8_t* at = code;
+            while (std::memcmp(at, instruction, 7) != 0) ++at;
+            return at;
+        };
+        uint8_t* corners = find("\xc7\x84\x24\xe0\x00\x00\x00");  // the first corner's y, 0x5d9be9 in the game
+        uint8_t* picture = find("\xc7\x84\x24\xb4\x01\x00\x00");  // the first corner's v, 0x5d9ecd in the game
+        SplashTables before{}, after{};
+        RunSplashTables(code, &before);
+        const auto unstretched = [](const SplashTables& t) {
+            for (int i = 0; i < 4; ++i)
+                if (t.picture[i][0] != t.corner[i][0] + 0.5f || t.picture[i][1] != t.corner[i][1] + 0.5f) return false;
+            return true;
+        };
+        Check(before.corner[0][1] == -0.5f && before.corner[1][1] == -0.5f && unstretched(before),
+              "the game's splashes reach half their height below the surface");
+        Check(CutSplashes(corners, code) != nullptr && CutSplashes(code, picture) != nullptr,
+              "splash code with other bytes is refused");
+        RunSplashTables(code, &after);
+        Check(std::memcmp(&before, &after, sizeof before) == 0, "a refused splash patch leaves nothing half changed");
+        const char* error = CutSplashes(corners, picture);
+        RunSplashTables(code, &after);
+        Check(!error && after.corner[0][1] == 0.0f && after.corner[1][1] == 0.0f && after.corner[2][1] == 0.5f &&
+                  after.corner[3][1] == 0.5f && after.corner[0][0] == -0.5f && after.corner[1][0] == 0.5f &&
+                  unstretched(after),
+              "the splashes end at the surface with their upper half unchanged");
     }
 
     // Engine patches, end to end on replicas of the packet-constructor sites inside this executable.

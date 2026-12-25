@@ -11,7 +11,7 @@ This is the work list for the rendering defects of the PC version, one entry per
 
 ## Strategy
 
-1. **Use OpenGL as a reference renderer, with care.** For each effect, capture the D3D8 draw (render states, texture stage states, texture formats, FVF or vertex shader, primitive type) and the matching OpenGL calls, and compare what each back end asks the hardware to do. `INFERRED` in [EXP-005](RESEARCH_LOG.md#exp-005--main-menu-post-filter-vd-01): OpenGL draws no post filter (glow, light beams, colour grade) at any `PostFilterLOD`, so "fixed in OpenGL" can mean "without the post filter". `CONFIRMED` for the main menu against PS2 frames: the post filter is part of the console look, so there OpenGL was wrong and D3D right. Each D3D-only entry is first compared with D3D at `PostFilterLOD 0` (P0.8) to separate post-filter differences from scene-draw differences, and the console decides which side is correct.
+1. **Use OpenGL as a reference renderer, with care.** For each effect, capture the D3D8 draw (render states, texture stage states, texture formats, FVF or vertex shader, primitive type) and the matching OpenGL calls, and compare what each back end asks the hardware to do. `INFERRED` in [EXP-005](RESEARCH_LOG.md#exp-005--main-menu-post-filter-vd-01): OpenGL draws no post filter (glow, light beams, colour grade) at any `PostFilterLOD`, so "fixed in OpenGL" can mean "without the post filter". It also has no rain splashes (VD-04). `CONFIRMED` for the main menu against PS2 frames: the post filter is part of the console look, so there OpenGL was wrong and D3D right. Each D3D-only entry is first compared with D3D at `PostFilterLOD 0` (P0.8) to separate post-filter differences from scene-draw differences, and the console decides which side is correct.
 2. **Separate game code from platform.** Run the D3D renderer once on a different D3D8 implementation (for example DXVK's d3d8 or dgVoodoo 2; both are third-party downloads that need the owner's approval). If a defect disappears there, it is a capability or driver difference in the Windows D3D8 path, and the fix is to give the renderer what it expects. If it stays, it is in the renderer's own code.
 3. **Fix in the proxy first.** Most candidate causes are render or texture-stage state, which `d3d8_proxy.cpp` can correct at the D3D8 boundary without engine patches. Engine patches follow the hash and original-byte rules in [AGENTS.md](../AGENTS.md).
 4. **Group by cause, not by scene.** Window rain (VD-01b, VD-05, VD-06) and smoke (VD-02, VD-03a) are each one effect seen in several places, so each group gets one investigation.
@@ -28,7 +28,7 @@ This is the work list for the rendering defects of the PC version, one entry per
 | P0.5 | Cheap discriminators in D3D, one at a time: `DisableBump 0/1`, `DisableDXT 0/1`, `WeatherEffects 0/1`, `PostFilterLOD`, `ShadowDetail`. The local `HitmanContracts.ini` runs with `DisableDXT 1` and `DisableTrilinearFiltering 1`, which must be ruled out as causes. | `PostFilterLOD` done for the menu (EXP-005). `DisableDXT 1` keeps soft alpha on the smoke (A8R8G8B8) and the rain streaks (A4R4G4B4) (EXP-006); `DisableDXT` reduces colours whatever its value, only removing the line turns it off (EXP-010, VD-09). The other switches `OPEN`. |
 | P0.6 | Alternative D3D8 implementation run (strategy step 2). | `OPEN`, needs approval. Lower priority: the runtime refuses nothing the renderer needs (EXP-005). |
 | P0.7 | Console reference frames (PS2 or Xbox) for VD-01a, VD-01b, VD-03b and VD-08: the menu during a lightning flash, the blue room's tubes, the fence. | Menu done (two PS2 frames, 2026-11-28); tubes, fence and every scene of step 2 `OPEN`. |
-| P0.8 | For each D3D-only entry, compare D3D at `PostFilterLOD 2` and `0` in the same scene. | Menu (EXP-005) and slaughterhouse (EXP-009) done; other scenes `OPEN`. |
+| P0.8 | For each D3D-only entry, compare D3D at `PostFilterLOD 2` and `0` in the same scene. | Menu (EXP-005), slaughterhouse (EXP-009), shop windows and river (EXP-012) done; VD-07 `OPEN`. |
 
 ## Defects
 
@@ -59,8 +59,11 @@ Status values: `OPEN` (not started), `REPRODUCED`, `CAUSE FOUND`, `FIX IN TEST`,
 #### VD-06 — red shop windows on the street
 
 - Video 01:23–01:37, street at night in the rain, neon "Dirty Rabbit" sign, motorcycle, two red display windows (mission `C06-2`). The author calls it another broken window; the second frame is not labelled with its renderer.
-- Observed: the left window in the first frame has a dotted rectangular outline that the second frame lacks. `OPEN` whether that outline is the defect.
-- Status: `OPEN`; verify after the Group A fix.
+- Observed: the left window in the first frame has a dotted rectangular outline that is weaker in the second.
+- `CONFIRMED` cause ([EXP-012](RESEARCH_LOG.md#exp-012--red-shop-windows-and-river-splashes-vd-06-vd-04)): the same as VD-05. The rain layer on both panes is a scrolling texture that D3D draws still. The dotted outline is a string of lights around the left window, also a scrolling texture, so it should run. It is not a defect in itself.
+- `INFERRED`: the video's second frame is OpenGL, from its colours, which D3D has at `PostFilterLOD 0`.
+- Fix: [`scroll`](FIXES.md#scroll). `CONFIRMED` in the isolated game at the owner's camera: the rain runs down the panes and the lights run, and both stand still without it.
+- Status: `FIX IN TEST`; off by default until the owner has seen it.
 
 ### Group B — smoke and haze
 
@@ -96,8 +99,11 @@ Status values: `OPEN` (not started), `REPRODUCED`, `CAUSE FOUND`, `FIX IN TEST`,
 - `CONFIRMED` reproduced (2026-12-25): the start view of mission `C03-1` shows the inflatable boat, the reeds and the dots on the water.
 - `HYPOTHESIS`: rain splash or ripple sprites drawn with the wrong size or blending (point sprites and `D3DRS_POINTSIZE`/`POINTSCALE` behave differently between D3D8 implementations), or a water reflection or bump stage failing to one texel. P0.6 is a strong discriminator here.
 - `CONFIRMED` in the owner's river capture ([EXP-006](RESEARCH_LOG.md#exp-006--mission-captures-of-the-video-scenes-vd-02-to-vd-08)): no point sprites are used. The rain draws 1430 splash quads from an atlas of round soft dots, additive and with fog off, then 16000 streak triangles. Shiny objects get an additive camera-reflection pass with a texture of bright blobs.
-- `HYPOTHESIS`, now the lead: the dots are the splash quads, too bright without fog or enlarged by the post filter's glow. P0.8 at the same spot, then a run with the splash draw skipped, separate the two.
-- Status: `OPEN`.
+- `CONFIRMED` cause ([EXP-012](RESEARCH_LOG.md#exp-012--red-shop-windows-and-river-splashes-vd-06-vd-04)): the dots are the rain's splashes, and the post filter plays no part. Each splash is an upright picture centred on the surface, so its lower half lies below it. Solid ground hides that half. The water does not, because it is drawn later and leaves no depth, so the river shows whole balls.
+- `CONFIRMED` static: OpenGL's version of the splash routine is empty. OpenGL has no splashes on any surface of any mission, so its clean river is a missing effect and not the right picture.
+- Fix: [`splash`](FIXES.md#splash), which cuts every splash at the surface. The river then shows small splashes, and the ones on the ground look as before.
+- `CONFIRMED` in the owner's recording of the Xbox 360 version (2026-12-25): it shows the same whole balls on the same river, about as many as the PC's. The dots are therefore part of the console's picture, and `splash` departs from it on purpose. `OPEN`: the PS2.
+- Status: `FIX IN TEST`; off by default until the owner has seen it.
 
 #### VD-07 — rain falling inside a building
 
@@ -139,7 +145,7 @@ Status values: `OPEN` (not started), `REPRODUCED`, `CAUSE FOUND`, `FIX IN TEST`,
 
 1. Phase 0 steps P0.1–P0.3 and P0.5 (no third-party software). Done for the main menu.
 2. P0.8 in every D3D-only scene (VD-02, VD-03a, VD-04, VD-05, VD-06, VD-07): D3D at `PostFilterLOD 2` and `0`, with a capture at each. This splits the list into post-filter entries and scene-draw entries.
-3. Scene-draw entries: Group A first, then VD-04 and VD-07. Group B turned out to be the post filter; fix in test.
+3. Scene-draw entries: Group A and VD-04 have a fix in test. VD-07 is next. Group B turned out to be the post filter; fix in test.
 4. Post-filter entries found in step 2, each against a console reference: keep the post filter where the console has it, and tune a specific pass only where the console clearly differs or the owner decides otherwise (VD-01a, VD-02, VD-03a).
 5. VD-08: moved first at the owner's request (2026-12-25); fix in test.
 

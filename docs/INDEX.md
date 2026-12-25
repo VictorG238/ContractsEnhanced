@@ -27,6 +27,7 @@
 | [EXP-009](RESEARCH_LOG.md#exp-009--slaughterhouse-smoke-and-blue-room-vd-02-vd-03) | The slaughterhouse's grey smoke, the colour tables of every mission, and the halo of the blue tubes. |
 | [EXP-010](RESEARCH_LOG.md#exp-010--stepped-light-beam-in-the-club-vd-09) | The club's stepped light beam, and how `DisableDXT` reduces every compressed texture to 16 bits. |
 | [EXP-011](RESEARCH_LOG.md#exp-011--widescreen-view-and-its-edges) | The cramped widescreen view, and a turn-on-the-spot test for scenery missing at the screen edges. |
+| [EXP-012](RESEARCH_LOG.md#exp-012--red-shop-windows-and-river-splashes-vd-06-vd-04) | The still rain on the red shop windows, and the rain splashes that cover the river in dots. |
 
 | Tool | Purpose |
 |---|---|

@@ -27,9 +27,11 @@ private:
     size_t count_ = 0;
 };
 
-// Replaces `length` (5..16) bytes at `site`, which must equal `expected` inside the executable image's code, with a
-// JMP rel32 to `target` padded with NOPs. Other threads stay suspended outside the range during the write. Returns a
-// literal diagnostic, or null on success.
+// Replaces `length` bytes at `site`, which must equal `expected` inside the executable image's code, with
+// `replacement`. Other threads stay suspended outside the range during the write. Returns a literal diagnostic, or null
+// on success.
+const char* WriteCode(uint8_t* site, const uint8_t* expected, const uint8_t* replacement, size_t length);
+// Same checks for a JMP rel32 to `target`, padded with NOPs to `length` (5..16).
 const char* WriteJump(uint8_t* site, const uint8_t* expected, size_t length, const void* target);
 // Same checks for one `call rel32` (`expected` is its five original bytes, E8 + rel32): the call then goes to `target`
 // with the same arguments and return address.

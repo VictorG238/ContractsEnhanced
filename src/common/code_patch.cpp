@@ -53,11 +53,7 @@ const char* ThreadFreeze::Suspend(DWORD id, uintptr_t begin, uintptr_t end) {
     return nullptr;
 }
 
-namespace {
-// `opcode` rel32 to `target` at `site`, padded with NOPs to `length`; see WriteJump.
-const char* WriteBranch(uint8_t* site, const uint8_t* expected, size_t length, const void* target, uint8_t opcode) {
-    constexpr size_t kJump = 5;
-    if (length < kJump || length > 16) return "unsupported patch length";
+const char* WriteCode(uint8_t* site, const uint8_t* expected, const uint8_t* replacement, size_t length) {
     const auto begin = reinterpret_cast<uintptr_t>(site);
 
     MEMORY_BASIC_INFORMATION memory{};
@@ -67,12 +63,6 @@ const char* WriteBranch(uint8_t* site, const uint8_t* expected, size_t length, c
         !(memory.Protect == PAGE_EXECUTE_READ || memory.Protect == PAGE_EXECUTE_READWRITE ||
           memory.Protect == PAGE_EXECUTE_WRITECOPY))
         return "patch site is outside the executable code";
-
-    uint8_t replacement[16];
-    replacement[0] = opcode;
-    const auto relative = static_cast<int32_t>(reinterpret_cast<uintptr_t>(target) - (begin + kJump));
-    std::memcpy(replacement + 1, &relative, sizeof relative);
-    std::memset(replacement + kJump, 0x90, length - kJump);
 
     ThreadFreeze freeze;
     if (const char* error = freeze.SuspendOthers(begin, begin + length)) return error;
@@ -87,6 +77,20 @@ const char* WriteBranch(uint8_t* site, const uint8_t* expected, size_t length, c
     const bool restored = VirtualProtect(site, length, oldProtect, &ignored) != FALSE;
     if (!written) return "patch write could not be verified; restored";
     return restored ? nullptr : "patched, but the code protection could not be restored";
+}
+
+namespace {
+// `opcode` rel32 to `target` at `site`, padded with NOPs to `length`; see WriteJump.
+const char* WriteBranch(uint8_t* site, const uint8_t* expected, size_t length, const void* target, uint8_t opcode) {
+    constexpr size_t kJump = 5;
+    if (length < kJump || length > 16) return "unsupported patch length";
+    uint8_t replacement[16];
+    replacement[0] = opcode;
+    const auto relative = static_cast<int32_t>(reinterpret_cast<uintptr_t>(target) -
+                                               (reinterpret_cast<uintptr_t>(site) + kJump));
+    std::memcpy(replacement + 1, &relative, sizeof relative);
+    std::memset(replacement + kJump, 0x90, length - kJump);
+    return WriteCode(site, expected, replacement, length);
 }
 }  // namespace
 

@@ -108,7 +108,8 @@ The reference is Hitman 2 Enhanced 0.9.0 at [d475810](https://github.com/VictorG
 - Works at the D3D8 boundary, without engine patches. When the game submits a matrix that is the identity plus an offset, the fix remembers the bound texture. It then switches the flag to `COUNT2` for each `DrawIndexedPrimitive` with that texture and back off afterwards. A flag the game set itself is left alone.
 - `CONFIRMED` in `fixes_test.cpp` (which matrices count) and `proxy_smoke.cpp` (`scroll_smoke`) through the system D3D8 runtime: the texture moves, the flag is restored, and another texture does not take over the movement.
 - `CONFIRMED` in the isolated main menu: the droplets stand still without the fix and run down the glass with it.
-- `CONFIRMED` in the manor (`C03-1`, [VD-05](VISUAL_DEFECTS.md#vd-05--rain-on-interior-windows)) at both captured views: the rain on the windows moves only with the fix. The views of `C01-1`, `C06-2` and `C08-3` look the same with and without it.
+- `CONFIRMED` in the manor (`C03-1`, [VD-05](VISUAL_DEFECTS.md#vd-05--rain-on-interior-windows)) at both captured views: the rain on the windows moves only with the fix. The views of `C01-1` and `C08-3` look the same with and without it.
+- `CONFIRMED` on the red shop windows of `C06-2` ([VD-06](VISUAL_DEFECTS.md#vd-06--red-shop-windows-on-the-street)): the rain on the glass and the string of lights around the left window move only with the fix.
 - Off by default. `OPEN`: a play-through check by the owner.
 - Code lives in `src/fixes/scroll.{h,cpp}` and the `onTextureTransform` callback of `src/fixes/fix.h`.
 
@@ -150,6 +151,17 @@ The reference is Hitman 2 Enhanced 0.9.0 at [d475810](https://github.com/VictorG
 - `CONFIRMED` in `C01-2`, `C06-2` and `C08-3` at 1920×1080: no artifacts, and lamps and lit windows look closer to 640×480.
 - `CONFIRMED` in `fixes_test.cpp` (sizes) and `proxy_smoke.cpp` (`glow_smoke`), including a change of resolution.
 - Off by default. Code lives in `src/fixes/glow.{h,cpp}` and the `onCreateRenderTarget` callback of `src/fixes/fix.h`.
+
+### `splash`
+
+- Ends the rain's splashes at the surface they land on ([VD-04](VISUAL_DEFECTS.md#vd-04--bright-dots-on-the-river)). The D3D renderer draws a splash as an upright picture centred on the surface (`0x5d9a90`). The ground hides the lower half and water does not, so the river of mission `C03-1` is covered in round balls.
+- Changes four numbers in that routine, in memory: the height of the two lower corners (−0.5 to 0) and their place in the picture (0 to 0.5). The upper half of the picture stays where it was, at the same size.
+- Needs the hash-matched executable and the original bytes at both places (`0x5d9be9`, `0x5d9ecd`). If the second place differs, the first is put back.
+- `CONFIRMED` in the isolated copy: the river shows small splashes instead of balls, and the splashes on the street of `C06-2` look the same with and without the fix.
+- `CONFIRMED` in `fixes_test.cpp`, on a copy of the routine's two tables: only the lower corners move, the picture is cut and not squeezed, and different bytes are refused without leaving half a change.
+- Applies to the rain of every mission. It is an improvement on every version seen so far: the Xbox 360 shows the same balls, and OpenGL draws no splashes at all.
+- Off by default. `OPEN`: a play-through check by the owner.
+- Code lives in `src/fixes/splash.{h,cpp}`, with the verified write in `src/common/code_patch.{h,cpp}`.
 
 ### Proxy diagnostics
 
