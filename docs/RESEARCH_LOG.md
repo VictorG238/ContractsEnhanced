@@ -209,7 +209,7 @@ Rain:
 | Floor | 1 | 215.9 | 86 |
 | Floor | 2 | 52.4 | 21 |
 
-The large drops therefore move 1.5 times faster on the floor than on the glass. That is the level's own data, the same in both renderers, and is left alone.
+The large drops therefore move 1.5 times faster on the floor than on the glass. That is the level's own data, the same in both renderers. It was left alone at first; since EXP-014 `scroll` gives the floor the window's speed, at the owner's request.
 
 Missions, `scroll` and `menulight` off against on at the owner's captured cameras, two screenshots 0.35 s apart:
 
@@ -385,3 +385,42 @@ Setup: isolated copy, 1280×720 window, the owner's camera (capture `170501`), r
 `OPEN`: normal play, other rooms with windows, and the same view in OpenGL, where the test aid cannot place the camera in the room.
 
 Raw data: `samples/local/exp-013/` (not in the repository).
+
+## EXP-014 · Shadows darkened twice and the Enforcer's scope (VD-10, VD-11)
+
+Question: what is behind "incorrect shadow depth" and "sniper reticle overlapping with world", two defects that [issue 1](https://github.com/VictorG238/ContractsEnhanced/issues/1) quotes from PCGamingWiki. The third part answers the owner's request about the floor of the main menu.
+
+Setup: isolated copy, 1280×720 window, 2026-12-25.
+
+Shadows, at the start of a mission, comparing in one run the picture with the shadow against the same picture without it:
+
+| Mission | Pixels darkened twice, original | With `shadows` | Darkened once, original | With `shadows` |
+|---|---|---|---|---|
+| `C06-2` (cobbles over asphalt) | 7123 | 69 | 2074 | 6198 |
+| `C02-1` (one layer) | 104 | 196 | 5724 | 5713 |
+
+- `CONFIRMED` a shadow leaves 0.67 of the light on one layer and 0.45 (0.67 × 0.67) where two layers receive it. The few pixels left are at the edges of the character, who breathes between one picture and the next.
+- `CONFIRMED` in `C08-3` and `C08-1`: no strong shadow at the start, and no difference beyond the outline of the breathing character.
+- `CONFIRMED` two first versions of the fix removed the shadow altogether. The engine draws the outline with `COLORWRITEENABLE 7`, so its alpha stayed 0, and its start routine puts that state back after a hook that runs before it. The native test now reproduces both.
+- `CONFIRMED` OpenGL draws no character shadows.
+
+Scope, in `C03-1` with the rifles of the "GiveAll" cheat:
+
+- `CONFIRMED` with the Enforcer, looking down at the river: no cross in D3D, a cross with `reticle`, a cross in OpenGL. The owner tried the other rifles in the same copy, and all show theirs.
+- `CONFIRMED` in a captured frame: the scope is eight draws, #126 to #133. All use `ZFUNC ALWAYS` except the cross (#128, 91 triangles, 505 units ahead), with `LESSEQUAL`.
+- `CONFIRMED` its world matrix is a quarter turn about X with the position (0, 0, 505). A first version of the fix expected no turn and did nothing.
+- `CONFIRMED` near plane 50 for the scene and 5 for the scope: 1 − 5/505 = 1 − 50/5050, so the cross fails the depth test against anything within 5050 units.
+- `CONFIRMED` in `C08-3` with the fix switched off in memory and the scene's camera moved towards the signs across the street: far from them the cross is whole, at medium range the ground cuts off its lower arm, and close to them it is gone. With the fix on it is whole every time.
+
+Floor of the main menu, seven captured frames during two lightning flashes with the changed `scroll`:
+
+- `CONFIRMED` from one frame to the next the floor's offsets move 0.665 and 1.279 times as far as the window's, without error in the five decimals printed, also across restarts of the offset. The window's rain falls at 60 pixels per second before and after.
+- The rain's light on the floor is too faint to follow in screenshots, so its speed on the screen is not measured.
+
+- `CONFIRMED` with every fix on, the menu and all 13 missions start.
+- `CONFIRMED` some starts of `C08-2` stay black for more than 17 seconds, with and without the fixes (1 of 5 and 1 of 6 between seconds 11 and 17). `INFERRED`: the opening film goes on when Escape comes at the wrong moment. `PrintWindow` also returns a black picture now and then while the window shows the game; `BitBlt` from the window does not.
+- Test mistake: scenes `C04-1` and `C05-1` do not exist. Asked for a missing scene, the game stops at `int3` (`0x42922b`) two seconds after the start.
+
+`OPEN`: normal play, shadows in mirrors and their cost per frame, and why OpenGL shows the cross.
+
+Raw data: `samples/local/exp-014/` (not in the repository).

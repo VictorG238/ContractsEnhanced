@@ -29,6 +29,7 @@
 | [EXP-011](RESEARCH_LOG.md#exp-011--widescreen-view-and-its-edges) | The cramped widescreen view, and a turn-on-the-spot test for scenery missing at the screen edges. |
 | [EXP-012](RESEARCH_LOG.md#exp-012--red-shop-windows-and-river-splashes-vd-06-vd-04) | The still rain on the red shop windows, and the rain splashes that cover the river in dots. |
 | [EXP-013](RESEARCH_LOG.md#exp-013--rain-inside-the-restaurant-vd-07) | The rain inside the restaurant, and the two rain routines, of which one ignores the clip planes. |
+| [EXP-014](RESEARCH_LOG.md#exp-014--shadows-darkened-twice-and-the-enforcers-scope-vd-10-vd-11) | Shadows applied once per layer of ground, the one scope part that the world can hide, and the speed of the rain on the main menu's floor. |
 
 | Tool | Purpose |
 |---|---|

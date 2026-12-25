@@ -29,13 +29,15 @@ while the game is running.
 | `timer` | The game clock runs at real speed at any frame rate. Without it game time slows above 60 FPS (0.94x at 240 FPS, 0.70x at 360) and nearly stops above 1024 |
 | `aspect` | Experimental: the 3D view uses your screen's proportions (Hor+) instead of the stretched 4:3 lens. The HUD stays in the corners as in the original game |
 | `twosided` | Draws the whole fence around the tree outside the asylum; the original leaves out its far half. Off by default (`[twosided] Enabled=1` in `contracts-enhanced.ini`) |
-| `scroll` | Moves scrolling textures, such as the rain on the windows of the main menu, the manor and the red-lit shop in Rotterdam, which Direct3D draws still. Off by default (`[scroll] Enabled=1`) |
+| `scroll` | Moves scrolling textures, such as the rain on the windows of the main menu, the manor and the red-lit shop in Rotterdam, which Direct3D draws still. In the main menu, the rain's light on the floor runs at the window's speed. Off by default (`[scroll] Enabled=1`) |
 | `menulight` | Gives the main menu's lamp its warm colour, as in the OpenGL renderer, and keeps the blue beam of the lightning. Off by default (`[menulight] Enabled=1`) |
 | `smoke` | Gives the slaughterhouse its blue-green smoke and walls, as in the OpenGL renderer, and keeps the glow of its lamps and blue tubes. Off by default (`[smoke] Enabled=1`) |
 | `textures` | Keeps soft lights smooth, such as the beam over the club's dance floor, when `HitmanContracts.ini` has a `DisableDXT` line; the original breaks them into steps. Off by default (`[textures] Enabled=1`) |
 | `glow` | Keeps light beams and glow as soft at high resolutions as at 640x480; the original breaks them into thin rays. Off by default (`[glow] Enabled=1`) |
 | `splash` | Draws the rain's splashes on water as splashes, such as on the river at the start of the manor mission; the original draws round balls. Off by default (`[splash] Enabled=1`) |
 | `indoorrain` | Keeps the rain outside: in the original it also falls inside rooms such as the restaurant in Hong Kong. Off by default (`[indoorrain] Enabled=1`) |
+| `shadows` | Gives each character's shadow one even darkness; the original darkens it twice on ground made of two layers, such as the cobbles in Rotterdam. Off by default (`[shadows] Enabled=1`) |
+| `reticle` | Keeps the cross of the Enforcer rifle's scope visible; in the original anything within about 50 metres hides it. Off by default (`[reticle] Enabled=1`) |
 
 ![The fence around the tree outside the asylum: the original game draws only its near half, Contracts Enhanced draws all of it](docs/images/fence-before-after.jpg)
 
@@ -56,6 +58,14 @@ while the game is running.
 ![A corner of the restaurant in Hong Kong: rain falls in front of the wall and the bench in the original game, and only behind the windows with Contracts Enhanced](docs/images/restaurant-before-after.gif)
 
 *`indoorrain`, original game on the left, same camera on the right. Brightness raised, and each streak of rain stays for half a second so that it can be seen.*
+
+![Agent 47's shadow on a street in Rotterdam: in the original game it turns darker with a hard edge where the cobbles begin, with Contracts Enhanced it is even](docs/images/shadow-before-after.jpg)
+
+*`shadows`, original game on the left, same camera on the right. Brightness raised.*
+
+![A street sign in Hong Kong through the scope of the Enforcer rifle: no cross in the original game, a full cross with Contracts Enhanced](docs/images/scope-before-after.jpg)
+
+*`reticle`, original game on the left, same view on the right. Brightness raised.*
 
 ![Two missions at 1920x1080: the original game stretches its 4:3 picture and widens Agent 47, Contracts Enhanced keeps the proportions and shows more at both sides](docs/images/fov-before-after.jpg)
 

@@ -5,6 +5,8 @@
 // ignores the matrix. The OpenGL renderer (0x5f9200) loads the same offset and needs no switch.
 #include "scroll.h"
 
+#include <cmath>
+
 #include "fix.h"
 
 namespace contracts {
@@ -24,6 +26,11 @@ void (*g_log)(const char*, ...) = nullptr;
 bool g_reported = false;
 // The texture the current scroll matrix belongs to, or null. Only compared, never used as an object.
 const void* g_scrolled = nullptr;
+d3d8::Matrix g_matrix{};    // the game's last stage 0 matrix
+bool g_submitting = false;  // the fix itself is setting the matrix
+bool g_ownMatrix = false;   // the current draw uses the fix's matrix
+bool g_floorSeen = false;
+double g_floorStart = 0, g_floorOffset = 0, g_floorWay = 0;
 
 const void* BoundTexture(void* device) {
     void* texture = nullptr;
@@ -38,12 +45,45 @@ bool Initialize(const FixContext& context) {
     return true;
 }
 
+void SubmitMatrix(void* device, const d3d8::Matrix& m) {
+    g_submitting = true;
+    d3d8::MethodAt<d3d8::SetTransform>(device, d3d8::kSetTransform)(device, d3d8::kTexture0, &m);
+    g_submitting = false;
+}
+
 // The engine binds the texture before it submits the matrix.
 void OnTextureTransform(void* device, const d3d8::Matrix& m) {
+    if (g_submitting) return;
+    g_matrix = m;
     g_scrolled = IsTextureScroll(m) ? BoundTexture(device) : nullptr;
 }
 
-bool BeforeIndexedDraw(void* device) {
+// The light that falls through the main menu's window shows the window's rain on the floor. It is the same texture at
+// another size, in two layers, so at the game's offset its large drops cross the floor 1.5 times faster than the glass.
+// Each layer gets the speed of the same layer of the window.
+bool SlowFloorRain(void* device, UINT vertices, UINT primitives) {
+    constexpr UINT kFloorVertices = 335, kFloorTriangles = 1177;
+    constexpr DWORD kZBias = 47, kLargeDropsBias = 4;
+    constexpr double kLargeDrops = 143.6 / 215.9, kSmallDrops = 67.0 / 52.4;  // units per repeat, window / floor
+    if (vertices != kFloorVertices || primitives != kFloorTriangles) return false;
+    DWORD bias = 0;
+    if (FAILED(d3d8::MethodAt<d3d8::GetRenderState>(device, d3d8::kGetRenderState)(device, kZBias, &bias)))
+        return false;
+    // The game's offset stays between 0 and 1. The floor needs the whole way, or it would jump at each new start.
+    const double offset = g_matrix.m[2][1];
+    if (!g_floorSeen) g_floorStart = g_floorOffset = offset;
+    g_floorSeen = true;
+    const double step = offset - g_floorOffset;
+    g_floorWay += step - std::round(step);
+    g_floorOffset = offset;
+    const double floor = g_floorStart + g_floorWay * (bias == kLargeDropsBias ? kLargeDrops : kSmallDrops);
+    d3d8::Matrix m = g_matrix;
+    m.m[2][1] = static_cast<float>(floor - std::floor(floor));
+    SubmitMatrix(device, m);
+    return true;
+}
+
+bool BeforeIndexedDraw(void* device, UINT vertices, UINT primitives) {
     DWORD flags = kDisable;
     if (!g_scrolled || g_scrolled != BoundTexture(device) ||
         FAILED(d3d8::MethodAt<d3d8::GetTextureStageState>(device, d3d8::kGetTextureStageState)(
@@ -52,10 +92,13 @@ bool BeforeIndexedDraw(void* device) {
             device, 0, kTextureTransformFlags, kCount2))) return false;
     if (!g_reported) g_log("scroll: moving the first scrolling texture");
     g_reported = true;
+    g_ownMatrix = SlowFloorRain(device, vertices, primitives);
     return true;
 }
 
 void AfterIndexedDraw(void* device) {
+    if (g_ownMatrix) SubmitMatrix(device, g_matrix);
+    g_ownMatrix = false;
     d3d8::MethodAt<d3d8::SetTextureStageState>(device, d3d8::kSetTextureStageState)(device, 0, kTextureTransformFlags,
                                                                                    kDisable);
 }

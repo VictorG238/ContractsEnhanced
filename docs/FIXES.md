@@ -99,7 +99,8 @@ The reference is Hitman 2 Enhanced 0.9.0 at [d475810](https://github.com/VictorG
 - The texture is recognized once, when first drawn, by the mean alpha of 8×4 cells (tolerance 12 of 255), and the verdict is stored as private data on the texture. `CONFIRMED` unique among the textures with transparency of all 13 level archives: the nearest other one differs by 77 in some cell.
 - It names one texture on purpose. A first version applied to every one-sided cut-out texture. `CONFIRMED` in the manor: it drew the outer grid of the double-layer windows over the view ([EXP-007](RESEARCH_LOG.md#exp-007--fence-culling-vd-08)). Add another surface only after comparing it in the game.
 - `CONFIRMED` in the isolated copy at both of the owner's captured views, with 256×128 and 64×32 textures, and no effect on the manor view. `CONFIRMED` in `fixes_test.cpp` (recognition), `capture_test.cpp` (DXT3 alpha) and `proxy_smoke.cpp` through the system D3D8 runtime: `twosided_smoke` with the fix and `onesided_smoke` without it check the culled side, the holes, other textures and the restored states.
-- Off by default. `OPEN`: a play-through check by the owner and a console frame of the fence.
+- `CONFIRMED` against a PS2 picture in [issue 1](https://github.com/VictorG238/ContractsEnhanced/issues/1): the PS2 draws the whole fence.
+- Off by default. `OPEN`: a play-through check by the owner.
 - Code lives in `src/fixes/twosided.{h,cpp}` and the `onBeforeIndexedDraw`/`onAfterIndexedDraw` callbacks of `src/fixes/fix.h`.
 
 ### `scroll`
@@ -110,6 +111,8 @@ The reference is Hitman 2 Enhanced 0.9.0 at [d475810](https://github.com/VictorG
 - `CONFIRMED` in the isolated main menu: the droplets stand still without the fix and run down the glass with it.
 - `CONFIRMED` in the manor (`C03-1`, [VD-05](VISUAL_DEFECTS.md#vd-05--rain-on-interior-windows)) at both captured views: the rain on the windows moves only with the fix. The views of `C01-1` and `C08-3` look the same with and without it.
 - `CONFIRMED` on the red shop windows of `C06-2` ([VD-06](VISUAL_DEFECTS.md#vd-06--red-shop-windows-on-the-street)): the rain on the glass and the string of lights around the left window move only with the fix.
+- In the main menu it also gives the rain's light on the floor the speed of the rain on the window, at the owner's request (2026-12-25). Both use one texture at different sizes, so at the game's offset the large drops cross the floor 1.5 times faster than the glass. The fix recognizes the floor by its mesh (335 vertices, 1177 triangles) and draws it with its own offset: 0.67 of the window's for the large drops, 1.28 for the small ones. It adds up the whole way, so nothing jumps when the game's offset starts again at 0.
+- `CONFIRMED` in the isolated menu, in seven captured frames of two flashes: both floor layers keep exactly those ratios to the window. `CONFIRMED` in `scroll_smoke`: the three speeds, the restart of the offset and the restored texture matrix.
 - Off by default. `OPEN`: a play-through check by the owner.
 - Code lives in `src/fixes/scroll.{h,cpp}` and the `onTextureTransform` callback of `src/fixes/fix.h`.
 
@@ -174,6 +177,27 @@ The reference is Hitman 2 Enhanced 0.9.0 at [d475810](https://github.com/VictorG
 - `CONFIRMED` in `fixes_test.cpp`, on a copy of the choice: with planes, with none, with an empty list, on a renderer without vertex shaders, and with other bytes, which are refused.
 - Off by default. `OPEN`: a play-through check by the owner.
 - Code lives in `src/fixes/indoorrain.{h,cpp}`, with the verified write in `src/common/code_patch.{h,cpp}`.
+
+### `shadows`
+
+- Gives each character's shadow one even darkness ([VD-10](VISUAL_DEFECTS.md#vd-10--character-shadows-darkened-twice)). The renderer draws a character's outline into a 128×128 texture and projects it onto every surface marked to receive shadows, multiplying what is on screen. Where the ground is made of two layers, the shadow is applied twice.
+- Uses the stencil buffer, which the game leaves idle at that point. Each shadow gets a number from 2 to 255 (the sky uses 1); a pixel that already carries it is not darkened again. The shadows of two characters still add up. If the game has the stencil on, the fix does nothing.
+- Patches three functions of the renderer, after the executable hash and the original bytes are checked: the setup of a shadow's states (`0x5ea2c0`) and the start and end of the drawing of the outlines (`0x5eb720`, `0x5eb780`). Between the last two it lets the outline write its alpha, which the engine leaves out, so that pixels outside the shadow can be rejected and stay unmarked. Every state goes back to its value.
+- The engine's start of the outlines puts all render states back to their defaults, so the fix acts after it. `CONFIRMED` at runtime: acting before it, or without the outline's alpha, no shadow is drawn at all.
+- `CONFIRMED` in the isolated copy, measured in one run by switching the fix on and off in memory ([EXP-014](RESEARCH_LOG.md#exp-014--shadows-darkened-twice-and-the-enforcers-scope-vd-10-vd-11)): at the start of `C06-2`, pixels darkened twice fall from 7123 to 69 and pixels darkened once rise from 2074 to 6198. At the start of `C02-1`, whose ground has one layer, the shadow stays the same (5724 and 5713 pixels).
+- `CONFIRMED` in `shadows_test.cpp` through the system D3D8 runtime: one darkening for two layers, layers outside the shadow, two characters, 300 frames in a row, the restored states, and the three patches on replicas of the functions.
+- Off by default. `OPEN`: a play-through check by the owner, mirrors, and the cost per frame.
+- Code lives in `src/fixes/shadows.{h,cpp}`, with the verified write in `src/common/code_patch.{h,cpp}`.
+
+### `reticle`
+
+- Keeps the cross of the Enforcer rifle's scope in front of the world ([VD-11](VISUAL_DEFECTS.md#vd-11--the-enforcers-scope-loses-its-cross)). The parts of a scope hang from the camera about five metres ahead of it, and their materials carry the engine's "no depth test" flag (`0x20000`, read at `0x5e7c82`). The Enforcer's cross lacks it. The view through the scope is drawn with a near plane of 50 units and the scope with one of 5, so in the depth buffer the cross lies about 5050 units (50 metres) ahead, and anything closer hides it.
+- Works at the D3D8 boundary, without engine patches. It draws with `ZFUNC ALWAYS` what is transparent to the depth buffer and stands upright and exactly on the camera's axis, ahead of it. The state is restored after the draw.
+- `CONFIRMED` in 30 captured frames: no other indexed draw matches. Particles also come with a camera-space matrix, but at the camera itself and unturned, so they keep their depth test.
+- `CONFIRMED` in the isolated copy at the start of `C03-1`, looking down at the river: no cross without the fix, a cross with it.
+- `CONFIRMED` in `proxy_smoke.cpp` (`reticle_smoke`) through the system D3D8 runtime: the cross, particles, objects off the axis, turned ones and ones that write depth.
+- Off by default. `OPEN`: a play-through check by the owner. The scopes themselves are still stretched on wide screens: their camera keeps the 4:3 lens (see `aspect`).
+- Code lives in `src/fixes/reticle.cpp` and the `onBeforeIndexedDraw`/`onAfterIndexedDraw` callbacks of `src/fixes/fix.h`.
 
 ### Proxy diagnostics
 

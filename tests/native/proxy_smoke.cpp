@@ -303,8 +303,108 @@ int RunScroll(void* device) {
     check(color(0.5f, textures[0], textures[1]) == 0x00ff00, "another texture does not take over the movement");
     d3d8::MethodAt<d3d8::SetTextureStageState>(device, d3d8::kSetTextureStageState)(device, 0, kFlags, 2);
     check(color(0.5f, textures[0], textures[0]) == 0x0000ff && flags() == 2, "the game's own transform is kept");
+    d3d8::MethodAt<d3d8::SetTextureStageState>(device, d3d8::kSetTextureStageState)(device, 0, kFlags, 0);
+
+    // The main menu's floor: a mesh of 335 vertices and 1177 triangles, here the same quad and nothing else.
+    constexpr UINT kVertices = 335, kTriangles = 1177;
+    constexpr DWORD kZBias = 47;
+    void* floorVertices = nullptr;
+    void* floorIndices = nullptr;
+    if (FAILED(d3d8::MethodAt<CreateBuffer>(device, 23)(device, kVertices * sizeof quad[0], 0, kFvf, 1, &floorVertices)) ||
+        FAILED(d3d8::MethodAt<CreateBuffer>(device, 24)(device, kTriangles * 3 * sizeof(WORD), 0, 101, 1, &floorIndices)) ||
+        FAILED(d3d8::MethodAt<LockBuffer>(floorVertices, 11)(floorVertices, 0, 0, &data, 0))) return 1;
+    std::memset(data, 0, kVertices * sizeof quad[0]);
+    std::memcpy(data, quad, sizeof quad);
+    d3d8::MethodAt<UnlockBuffer>(floorVertices, 12)(floorVertices);
+    if (FAILED(d3d8::MethodAt<LockBuffer>(floorIndices, 11)(floorIndices, 0, 0, &data, 0))) return 1;
+    std::memset(data, 0, kTriangles * 3 * sizeof(WORD));
+    const WORD order[6] = {0, 1, 2, 2, 1, 3};
+    std::memcpy(data, order, sizeof order);
+    d3d8::MethodAt<UnlockBuffer>(floorIndices, 12)(floorIndices);
+    const auto floorColor = [&](float offset, DWORD layer) {
+        using SetIndices = HRESULT(WINAPI*)(void*, void*, UINT);
+        const d3d8::Matrix m = {{{1, 0, 0, 0}, {0, 1, 0, 0}, {0, offset, 1, 0}, {0, 0, 0, 1}}};
+        d3d8::Matrix after{};
+        d3d8::MethodAt<SetStream>(device, 83)(device, 0, floorVertices, sizeof quad[0]);
+        d3d8::MethodAt<SetTexture>(device, 61)(device, 0, textures[0]);
+        d3d8::MethodAt<d3d8::SetTransform>(device, d3d8::kSetTransform)(device, d3d8::kTexture0, &m);
+        scene.State(kZBias, layer);
+        scene.Begin();
+        d3d8::MethodAt<SetIndices>(device, 85)(device, floorIndices, 0);
+        d3d8::MethodAt<d3d8::DrawIndexedPrimitive>(device, d3d8::kDrawIndexedPrimitive)(device, 4, 0, kVertices, 0,
+                                                                                        kTriangles);
+        d3d8::MethodAt<d3d8::GetTransform>(device, d3d8::kGetTransform)(device, d3d8::kTexture0, &after);
+        check(std::memcmp(&m, &after, sizeof m) == 0, "the draw leaves the game's texture matrix as it was");
+        const DWORD result = scene.End(true);
+        d3d8::MethodAt<SetStream>(device, 83)(device, 0, vertices, sizeof quad[0]);
+        return result;
+    };
+    // The game's offset runs down from 1 to 0 and starts again. The point looked at is 0.19 down the texture.
+    constexpr DWORD kLarge = 4, kSmall = 2;
+    DWORD largeDrops[3]{}, smallDrops[3]{}, window[3]{};
+    int stop = 0;
+    for (int step = 0; step <= 66; ++step) {
+        const float offset = step ? 1 - 0.01f * step : 1.0f;
+        const DWORD now[2] = {floorColor(offset, kLarge), floorColor(offset, kSmall)};
+        if (step != 24 && step != 50 && step != 66) continue;
+        largeDrops[stop] = now[0];
+        smallDrops[stop] = now[1];
+        window[stop++] = color(offset, textures[0], textures[0]);
+    }
+    constexpr DWORD kGreen = 0x00ff00, kBlue = 0x0000ff;
+    check(window[0] == kBlue && window[1] == kBlue && window[2] == kBlue, "the window keeps the game's speed");
+    check(largeDrops[0] == kGreen && largeDrops[1] == kBlue && largeDrops[2] == kBlue,
+          "the floor's large drops run at 0.67 of it");
+    check(smallDrops[0] == kBlue && smallDrops[1] == kBlue && smallDrops[2] == kGreen,
+          "the floor's small drops run at 1.28 of it");
+    // Past the point where the game's offset starts again: 0.19 - 1.2 * 0.665 = -0.61, a green spot.
+    DWORD wrapped = 0;
+    for (int step = 67; step <= 120; ++step) wrapped = floorColor(step < 100 ? 1 - 0.01f * step : 2 - 0.01f * step, kLarge);
+    check(wrapped == kGreen, "the floor does not jump when the game's offset starts again");
+    for (void* object : {floorVertices, floorIndices})
+        d3d8::MethodAt<d3d8::Release>(object, d3d8::kRelease)(object);
     for (void* object : {textures[0], textures[1], vertices})
         d3d8::MethodAt<d3d8::Release>(object, d3d8::kRelease)(object);
+    scene.Destroy();
+    return failures ? 1 : 0;
+}
+
+// Reticle mode: a quad behind an opaque one, drawn with the depth test and the world matrix of a scope's cross.
+int RunReticle(void* device) {
+    TwoSidedScene scene(device);
+    if (!scene.Create()) return 1;
+    void* front = scene.Texture(0x0000ff, TwoSidedScene::Opaque);
+    void* cross = scene.Texture(0x00ff00, TwoSidedScene::Opaque);
+    if (!front || !cross) return 1;
+    int failures = 0;
+    const auto check = [&](bool condition, const char* what) {
+        if (condition) return;
+        std::printf("FAILED: %s\n", what);
+        ++failures;
+    };
+    constexpr DWORD kZWrite = 14, kZFuncState = 23;
+    const auto seen = [&](const d3d8::Matrix& world, DWORD zWrite) {
+        const d3d8::Matrix identity = {{{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}}};
+        const auto setTransform = d3d8::MethodAt<d3d8::SetTransform>(device, d3d8::kSetTransform);
+        setTransform(device, d3d8::kWorld, &identity);
+        scene.State(22, 1);  // CULLMODE = NONE
+        scene.State(kZWrite, 1);
+        scene.Begin();
+        scene.Draw(0, front);
+        setTransform(device, d3d8::kWorld, &world);
+        scene.State(kZWrite, zWrite);
+        scene.Draw(1, cross);
+        const DWORD color = scene.End(true);
+        check(scene.State(kZFuncState) == d3d8::kCmpLessEqual, "the draw leaves the depth test as it was");
+        check(color == 0x008000 || color == 0x000080, "one of the two quads is seen");  // half of each colour
+        return color == 0x008000;
+    };
+    check(seen({{{1, 0, 0, 0}, {0, 0, -1, 0}, {0, 1, 0, 0}, {0, 0, 505, 1}}}, 0), "the cross is seen in front of the world");
+    check(!seen({{{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}}}, 0), "smoke and sparks stay behind it");
+    check(!seen({{{1, 0, 0, 0}, {0, 0, -1, 0}, {0, 1, 0, 0}, {3, 0, 505, 1}}}, 0), "so does what is off the camera's axis");
+    check(!seen({{{0, 0, 1, 0}, {0, 1, 0, 0}, {-1, 0, 0, 0}, {0, 0, 505, 1}}}, 0), "and what is turned");
+    check(!seen({{{1, 0, 0, 0}, {0, 0, -1, 0}, {0, 1, 0, 0}, {0, 0, 505, 1}}}, 1), "and what fills the depth buffer");
+    for (void* texture : {front, cross}) d3d8::MethodAt<d3d8::Release>(texture, d3d8::kRelease)(texture);
     scene.Destroy();
     return failures ? 1 : 0;
 }
@@ -364,6 +464,7 @@ int wmain(int argc, wchar_t** argv) {
     const bool glow = run == L"glow";
     const bool scroll = run == L"scroll";
     const bool textures = run == L"textures";
+    const bool reticle = run == L"reticle";
     const std::filesystem::path directory = std::filesystem::absolute(argv[2]);
     std::filesystem::remove_all(directory / L"contracts-enhanced-capture");
     std::filesystem::create_directories(directory);
@@ -378,6 +479,7 @@ int wmain(int argc, wchar_t** argv) {
          : glow ? "[log]\nLevel=1\n[glow]\nEnabled=1\n"
          : scroll ? "[log]\nLevel=1\n[scroll]\nEnabled=1\n"
          : textures ? "[log]\nLevel=1\n[textures]\nEnabled=1\n"
+         : reticle ? "[log]\nLevel=1\n[reticle]\nEnabled=1\n"
          : active ?"[log]\nLevel=2\n[framelimit]\nEnabled=1\nMaxFps=30\n[timer]\nEnabled=1\n"
                   "[menuscale]\nEnabled=1\nScale=2.25\n[aspect]\nEnabled=1\n"
                 : "[log]\nLevel=0\n[framelimit]\nEnabled=1x\n[timer]\nEnabled=1x\n");
@@ -409,7 +511,7 @@ int wmain(int argc, wchar_t** argv) {
     parameters.SwapEffect = 1;  // D3DSWAPEFFECT_DISCARD
     parameters.hDeviceWindow = window;
     parameters.Windowed = TRUE;
-    if (twoSided || oneSided || scroll) {
+    if (twoSided || oneSided || scroll || reticle) {
         parameters.EnableAutoDepthStencil = TRUE;
         parameters.AutoDepthStencilFormat = 80;  // D3DFMT_D16
     }
@@ -424,10 +526,11 @@ int wmain(int argc, wchar_t** argv) {
         std::printf("D3D8 HAL CreateDevice failed: 0x%08lx\n", result);
         return result == static_cast<HRESULT>(0x8876086aL) ? 77 : 1;  // D3DERR_NOTAVAILABLE
     }
-    if (captureMode || twoSided || oneSided || glow || scroll) {
+    if (captureMode || twoSided || oneSided || glow || scroll || reticle) {
         const int status = captureMode ? RunCapture(device, directory, log)
                            : glow      ? RunGlow(device, parameters)
                            : scroll    ? RunScroll(device)
+                           : reticle   ? RunReticle(device)
                                        : RunTwoSided(device, twoSided);
         d3d8::MethodAt<d3d8::Release>(device, d3d8::kRelease)(device);
         d3d8::MethodAt<d3d8::Release>(d3d, d3d8::kRelease)(d3d);

@@ -13,7 +13,8 @@ add_compile_options(/W4 /permissive- /utf-8)
 add_library(contracts_fixes STATIC src/fixes/registry.cpp src/fixes/framelimit.cpp src/fixes/aspect.cpp
             src/fixes/menuscale.cpp src/fixes/settings.cpp src/fixes/timer.cpp src/fixes/twosided.cpp
             src/fixes/glow.cpp src/fixes/scroll.cpp src/fixes/menulight.cpp src/fixes/smoke.cpp
-            src/fixes/textures.cpp src/fixes/splash.cpp src/fixes/indoorrain.cpp
+            src/fixes/textures.cpp src/fixes/splash.cpp src/fixes/indoorrain.cpp src/fixes/shadows.cpp
+            src/fixes/reticle.cpp
             src/common/code_patch.cpp src/common/game_ini.cpp src/common/timer_patch.cpp
             src/common/game_build.cpp src/common/capture_format.cpp)
 target_compile_definitions(contracts_fixes PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
@@ -43,6 +44,11 @@ add_executable(capture_test tests/native/capture_test.cpp)
 target_link_libraries(capture_test PRIVATE contracts_fixes)
 add_test(NAME capture_test COMMAND capture_test)
 
+add_executable(shadows_test tests/native/shadows_test.cpp)
+target_link_libraries(shadows_test PRIVATE contracts_fixes)
+add_test(NAME shadows_test COMMAND shadows_test)
+set_tests_properties(shadows_test PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 30)
+
 add_executable(proxy_smoke tests/native/proxy_smoke.cpp)
 target_link_libraries(proxy_smoke PRIVATE user32)
 add_dependencies(proxy_smoke contracts_proxy)
@@ -62,5 +68,7 @@ add_test(NAME scroll_smoke COMMAND proxy_smoke $<TARGET_FILE:contracts_proxy>
          ${CMAKE_CURRENT_BINARY_DIR}/smoke/$<CONFIG>/scroll scroll)
 add_test(NAME textures_smoke COMMAND proxy_smoke $<TARGET_FILE:contracts_proxy>
          ${CMAKE_CURRENT_BINARY_DIR}/smoke/$<CONFIG>/textures textures)
+add_test(NAME reticle_smoke COMMAND proxy_smoke $<TARGET_FILE:contracts_proxy>
+         ${CMAKE_CURRENT_BINARY_DIR}/smoke/$<CONFIG>/reticle reticle)
 set_tests_properties(proxy_smoke passthrough_smoke capture_smoke twosided_smoke onesided_smoke glow_smoke scroll_smoke
-                     textures_smoke PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 30)
+                     textures_smoke reticle_smoke PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 30)

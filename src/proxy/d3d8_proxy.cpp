@@ -431,7 +431,7 @@ HRESULT WINAPI DrawIndexedPrimitive(void* self, DWORD type, UINT minIndex, UINT 
     const contracts::Fix* changed = nullptr;
     if (g_hookIndexedDraw) {
         for (const auto* fix : g_activeFixes) {
-            if (!fix->onBeforeIndexedDraw || !fix->onBeforeIndexedDraw(self)) continue;
+            if (!fix->onBeforeIndexedDraw || !fix->onBeforeIndexedDraw(self, vertices, count)) continue;
             changed = fix;
             break;
         }

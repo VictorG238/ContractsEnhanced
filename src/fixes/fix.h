@@ -40,7 +40,7 @@ struct Fix {
                           d3d8::Matrix& projection) = nullptr;
     // Around each DrawIndexedPrimitive of the game. Returns true if it changed device state for this draw;
     // onAfterIndexedDraw then restores it.
-    bool (*onBeforeIndexedDraw)(void* device) = nullptr;
+    bool (*onBeforeIndexedDraw)(void* device, UINT vertices, UINT primitives) = nullptr;
     void (*onAfterIndexedDraw)(void* device) = nullptr;
     // Before a single-level render-target texture is created. May change its size.
     void (*onCreateRenderTarget)(unsigned& width, unsigned& height, unsigned screenWidth,

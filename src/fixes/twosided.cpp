@@ -107,7 +107,7 @@ bool Initialize(const FixContext& context) {
     return true;
 }
 
-bool BeforeIndexedDraw(void* device) {
+bool BeforeIndexedDraw(void* device, UINT, UINT) {
     if (GetState(device, kCullMode) <= kCullNone || !GetState(device, kAlphaBlendEnable) || !HasFenceTexture(device))
         return false;
     g_savedCount = 0;

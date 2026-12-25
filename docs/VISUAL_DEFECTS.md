@@ -54,6 +54,7 @@ Status values: `OPEN` (not started), `REPRODUCED`, `CAUSE FOUND`, `FIX IN TEST`,
 - `CONFIRMED` against the owner's PS2 frames (2026-11-28, see VD-01a): during a flash the PS2 also floods the window with the blue beam, with the droplets visible through it, as D3D does.
 - `CONFIRMED` cause ([EXP-008](RESEARCH_LOG.md#exp-008--main-menu-light-and-rain-vd-01)), reported by the owner on 2026-12-25: the rain should run down the glass. The level sets the water texture in motion, OpenGL moves it, and D3D submits the movement as a texture matrix without switching texture matrices on, so the droplets stand still. The earlier "not a defect" verdict compared single frames and missed the movement.
 - `CONFIRMED` not a defect: the rain's light on the floor uses the same texture, stretched further, so its large drops move 1.5 times faster than those on the glass. It is in the level data and equal in both renderers.
+- Owner's decision (2026-12-25): the floor should run at the window's speed all the same. `scroll` now does it, for this floor only.
 - Fix: [`scroll`](FIXES.md#scroll). Status: `FIX IN TEST`; off by default until the owner has seen it.
 
 #### VD-06 — red shop windows on the street
@@ -133,7 +134,7 @@ Status values: `OPEN` (not started), `REPRODUCED`, `CAUSE FOUND`, `FIX IN TEST`,
 
 - Video 01:53–02:02, square at night with a tree inside a low fence, police car and armed police (mission `C01-1`). As the camera moves around the tree, fence segments stop drawing. The author attributes it to back-face culling on PC and does not show OpenGL.
 - `CONFIRMED` cause ([EXP-007](RESEARCH_LOG.md#exp-007--fence-culling-vd-08)): the fence is one layer of faces whose material lacks the engine's "twosided" flag, so its far half is culled. Both renderers obey the flag; `INFERRED`: OpenGL shows the same loss, and the defect is in the level data.
-- `HYPOTHESIS`: the console version draws it from both sides. `OPEN` until there is a console frame.
+- `CONFIRMED` in a pair of pictures in [issue 1](https://github.com/VictorG238/ContractsEnhanced/issues/1), posted by a player: the PS2 draws the whole fence, while the later HD version loses its far half as the PC does.
 - Fix: [`twosided`](FIXES.md#twosided), limited to this fence's texture. `CONFIRMED` in the isolated game at both captured views.
 - Status: `FIX IN TEST`; off by default until the owner has seen it while playing.
 
@@ -142,6 +143,25 @@ Status values: `OPEN` (not started), `REPRODUCED`, `CAUSE FOUND`, `FIX IN TEST`,
 - Reported by the owner (2026-12-25), not in the video. In mission `C01-2` the beam under the dancer's cage ends in blocky steps with a green rim.
 - `CONFIRMED` cause ([EXP-010](RESEARCH_LOG.md#exp-010--stepped-light-beam-in-the-club-vd-09)): with a `DisableDXT` line in `HitmanContracts.ini`, the game unpacks its compressed textures into 16-bit ones. The beam's texture is left with 16 levels per colour, and the scene adds up to 66 copies of it. Not caused by the other fixes: the original shows it too.
 - Fix: [`textures`](FIXES.md#textures), which applies to every texture of every mission.
+- Status: `FIX IN TEST`; off by default until the owner has seen it.
+
+#### VD-10 — character shadows darkened twice
+
+- Not in the video. [Issue 1](https://github.com/VictorG238/ContractsEnhanced/issues/1) quotes PCGamingWiki, which lists "incorrect shadow depth" as unfixed and gives no details.
+- `CONFIRMED` reproduced ([EXP-014](RESEARCH_LOG.md#exp-014--shadows-darkened-twice-and-the-enforcers-scope-vd-10-vd-11)): at the start of `C06-2`, 47's shadow has a hard edge near his feet. It leaves 68% of the light on the asphalt and 46% on the cobbles.
+- `CONFIRMED` cause: the cobbles are a second layer over the asphalt, and the renderer applies the shadow once to each layer that receives it.
+- `INFERRED`: this is the wiki's "incorrect shadow depth". `OPEN`: what a console shows. OpenGL is no reference here: it draws no character shadows at all.
+- Fix: [`shadows`](FIXES.md#shadows).
+- Status: `FIX IN TEST`; off by default until the owner has seen it.
+
+#### VD-11 — the Enforcer's scope loses its cross
+
+- Not in the video. Same source as VD-10: "sniper reticle overlapping with world".
+- `CONFIRMED` reproduced (EXP-014) at the start of `C03-1` with the Enforcer rifle, looking down at the river: the scope shows no cross.
+- `CONFIRMED` by the owner on 2026-12-25, who tried the game's other sniper rifles in the same place: their crosses are always drawn. Only the Enforcer's fails.
+- `CONFIRMED` cause: the material of that one cross lacks the "no depth test" flag that every other part of the scope has, so the world can hide it. `CONFIRMED` in the captured projections: the scene behind the scope has a near plane of 50 units and the scope one of 5. The cross stands 505 units ahead, which in the depth buffer equals 5050 units of the scene, about 50 metres.
+- `CONFIRMED` OpenGL shows the cross at the same view, although its material setup reads the same flag (`0x5f90e6`). `OPEN`: why.
+- Fix: [`reticle`](FIXES.md#reticle).
 - Status: `FIX IN TEST`; off by default until the owner has seen it.
 
 ## Order of work
