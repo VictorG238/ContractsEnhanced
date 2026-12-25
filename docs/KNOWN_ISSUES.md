@@ -6,5 +6,6 @@
 - `CONFIRMED` The local Direct3D 8 runtime rejected 2560×1080 in fullscreen. An ultrawide 1280×540 window displayed the first mission with the native projection. `OPEN`: fullscreen ultrawide on an adapter exposing the mode and correct framing across aspect ratios.
 - `CONFIRMED` Without `timer`, game time runs slow above 60 FPS (0.9375 at 240, 0.703 at 360) and nearly stops above 1024 FPS. With `timer` all three engine clocks hold real time up to about 1500 FPS (EXP-004).
 - `OPEN` The main clock fix has a narrow scope. Timing for movement, physics, other tick conversions, NPC behavior, animation, sound, cutscenes and input needs its own checks at high FPS.
+- `OPEN` Skipping a mission's opening cutscene can rarely crash the game in its music decoder (`0x6e985f`): once in 35 starts of `C08-1`, with the `textures` fix on. The game closes and decodes music streams without a lock (EXP-010). Not yet seen with the fix off.
 - `OPEN` OpenGL, retail and other store builds, ReShade and other graphics wrappers, and multiple-monitor behavior are outside the verified configuration.
 - `OPEN` UI-only menu scaling, cursor hit-testing, HUD, map and inventory geometry, and HD fonts remain under investigation. The 0.2.0 projection experiment was retired after it reframed the 3D main-menu scene. [Fix catalog](FIXES.md)

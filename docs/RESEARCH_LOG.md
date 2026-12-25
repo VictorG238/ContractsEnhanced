@@ -142,7 +142,7 @@ Setup: the owner's live installation with the 0.4.0 proxy plus the capture diagn
 - `CONFIRMED` the smoke sprites keep their soft alpha (A8R8G8B8, 170 and 225 alpha levels), and the streaks have 15 alpha levels (A4R4G4B4). `INFERRED`: `DisableDXT 1` does not reduce these effects to one-bit alpha; the one-bit A1R5G5B5 textures are the opaque or alpha-tested ones.
 - `CONFIRMED` the manor windows have a glass-streak layer in D3D: a 12-primitive draw of a 128×64 A1R5G5B5 texture (alpha 255 everywhere, mean brightness 26 out of 255), `MODULATE2X` the vertex colour, `SRCALPHA/ONE`, no texture transform (`165910` draw 543, `170529` draws 349–350), after the pane draw (`SRCALPHA/INVSRCALPHA`, depth write on).
 - `CONFIRMED` in the river scene the shiny objects get an additive camera-reflection pass: a texture of bright soft blobs (1CEC3470) over the white crinkled hull (draws 62–63) and a streaked map over a metal surface (64–65), `TEXTUREFACTOR` alpha 0x32 and 0x65. The water itself is a ripple texture drawn additively (118–119, `ZBIAS 3`).
-- `HYPOTHESIS` for VD-04: the bright round dots are the splash atlas, drawn unfogged and additively over the water, or the post filter's glow on them; the reflection pass on the hull is a second candidate. `HYPOTHESIS` for VD-02 and VD-03a: the leaked `COUNT2` transforms the smoke sprites' coordinates with the previous reflection's matrix, so they sample a part of the texture and lose their soft edges. `OPEN`: VD-05, VD-06 and VD-07 need the final image and the `PostFilterLOD 0` comparison before a cause can be named.
+- `HYPOTHESIS` for VD-04: the bright round dots are the splash atlas, drawn unfogged and additively over the water, or the post filter's glow on them; the reflection pass on the hull is a second candidate. `HYPOTHESIS` for VD-02 and VD-03a: the leaked `COUNT2` transforms the smoke sprites' coordinates with the previous reflection's matrix, so they sample a part of the texture and lose their soft edges (refuted in [EXP-009](#exp-009--slaughterhouse-smoke-and-blue-room-vd-02-vd-03): the matrix moves them by one texel). `OPEN`: VD-05, VD-06 and VD-07 need the final image and the `PostFilterLOD 0` comparison before a cause can be named.
 
 Next data: the texture matrices of every stage with a texture transform, and the final frame, in each capture; then P0.8 at the same spots.
 
@@ -221,3 +221,83 @@ Missions, `scroll` and `menulight` off against on at the owner's captured camera
 `OPEN`: normal play in the live game, and the PS2's wider beam.
 
 Raw data: `samples/local/exp-008/` (not in the repository).
+
+## EXP-009 · Slaughterhouse smoke and blue room (VD-02, VD-03)
+
+Question: why the smoke of mission `C01-2` is grey in D3D and blue-green in OpenGL, and which part of the picture gives the blue tubes their halo.
+
+Setup: isolated copy `samples/local/game` of the hash-matched executable, 1280×720 windowed, 60 FPS cap, `glow` on, `DefaultScene=C01-2\C01-2_MAIN.gms`. One Escape skips the opening. The start view is the corridor of the video. `PrintWindow` screenshots; frame captures with `[capture] Vertices=1`.
+
+Corridor, settled camera, mean RGB of the picture:
+
+| Renderer | Whole picture |
+|---|---|
+| D3D, `PostFilterLOD 2` | 40.1, 49.4, 51.0 |
+| D3D, `PostFilterLOD 0` | 30.3, 47.2, 50.2 |
+| OpenGL | 31.0, 47.5, 50.2 |
+
+- `CONFIRMED` without the post filter, D3D and OpenGL draw the same smoke. Over three runs each, the smoke area is 40.5, 53.0, 53.9 in D3D and 45.4, 58.9, 59.2 in OpenGL, with a spread of about 3 between runs of the same renderer, because the particles are random. `OPEN`: whether that small difference is real.
+- Refuted: the leaked texture transform of EXP-006 (its matrix holds offsets of 1/128, one texel of the sprite), red and blue swapped in the vertices (they are already blue-green, such as `07737F7F`), and smoke that depends on the frame rate (about 110 sprites per frame at 30, 60 and 144 FPS).
+
+The post filter, capture of the start view:
+
+- `CONFIRMED` pixel shader `0x776178` draws three passes. One tints the blurred copy of the scene used for the distance (a level of 64 becomes 65 in red, 87 in green and 92 in blue). One redraws the sharp picture through the tables below. One copies the scene for the glow with neutral tables.
+- `CONFIRMED` the second pass is the grey one: out = 0.66 × own channel + 0.17 × each of the other two. It predicts 27, 37, 38 for the corridor's wall (22, 39, 43 before it); 27.9, 36.6, 38.4 measured.
+- `CONFIRMED` with each `DrawPrimitive` of the filter left out in turn, only that pass brings the colour back: left wall 22.1, 39.4, 43.2.
+- `CONFIRMED` static: the renderer keeps four sets of three tables (`0x5de345`), neutral at creation. `INFERRED`: the scene's post filter camera fills them from the level's `PostFilterPalettes` (`0x4a2914`), so the grey is the mission's own data.
+
+Colour tables of the sharp picture at the start of every mission, read at input level 192: gain of each channel and largest mix with another channel:
+
+| Mission | Red, green, blue | Largest mix |
+|---|---|---|
+| `C00-1`, `C01-1` | 1.00, 1.00, 1.00 | 0 |
+| `C01-2` | 0.66, 0.66, 0.66 | 0.17 |
+| `C02-1` | 0.87, 1.06, 0.95 | 0 |
+| `C03-1` | 0.84, 0.84, 1.04 | 0.05 |
+| `C06-1` | 1.01, 0.96, 0.96 | 0.04 |
+| `C06-2` | 1.00, 1.00, 0.91 | 0 |
+| `C07-1` | 1.00, 1.00, 1.05 | 0.07 |
+| `C08-1` | 0.96, 1.00, 1.00 | 0 |
+| `C08-2` | 0.92, 0.99, 1.03 | 0.03 |
+| `C08-3` | 1.00, 0.99, 0.89 | 0.03 |
+| `C08-4` | 1.06, 1.08, 1.02 | 0.10 |
+| `C09-1` | 1.01, 1.01, 1.01 | 0.02 |
+
+Every mission has its own grade and only the slaughterhouse is strongly grey, so the fix names its tables instead of dropping the pass everywhere.
+
+Blue room: the running level's node names give the positions of the neon tubes (`PC050__Neon_01_01`) and smoke planes (`FC050_Smoke_01_01` to `_03`). A test aid places the camera there. Mean RGB of four views, original, fix, and `PostFilterLOD 0`:
+
+| Camera, looking at | Original | `smoke` on | No post filter |
+|---|---|---|---|
+| 850,130,2250 → 200,420,900 | 27, 37, 43 | 20, 39, 51 | 15, 29, 37 |
+| 150,130,2250 → 800,420,900 | 28, 39, 44 | 19, 41, 51 | 14, 29, 36 |
+| 850,130,700 → 200,420,2100 | 24, 36, 40 | 17, 38, 47 | 13, 24, 30 |
+| 500,130,1500 → 100,420,700 | 28, 37, 44 | 20, 39, 51 | 17, 34, 45 |
+
+- `CONFIRMED` the tubes are pale with a halo in the original, blue with a halo with the fix, and blue without a halo without the post filter.
+- `CONFIRMED` in seven views of the mission, corridor and other rooms included, the grey tables are always the same.
+- `CONFIRMED` with the fix on, each mission and the main menu started once: the log reports the grey tables in `C01-2` only, and `menulight` still works in the menu.
+- The test aid does not work with OpenGL in this room (walls missing), so the blue room is compared with D3D at `PostFilterLOD 0`. In D3D, views after some starting positions also lack walls, with and without the fix; those runs were repeated.
+
+`OPEN`: normal play, a console frame of either scene, and moments when the game animates its colour tables.
+
+Raw data: `samples/local/exp-009/` (not in the repository).
+
+## EXP-010 · Stepped light beam in the club (VD-09)
+
+Question: why the light beam over the dance floor of `C01-2` ends in blocky steps, and whether a fix causes it.
+
+Setup: as in EXP-009, camera at 1450,400,1950 looking at 1430,130,1150.
+
+- `CONFIRMED` the steps are in the original with every fix off, and stay with `smoke` and `glow` on and with `PostFilterLOD 0`. They are not a side effect.
+- `CONFIRMED` in a frame capture: 66 additive sprites share one 128×128 A4R4G4B4 texture whose colours move in steps of 17. It matches `HMC_FX_DiscoGlow_01a`, stored in the level as DXT3 with 281 different colours.
+- `CONFIRMED` static: the renderer uses DXT textures directly unless its `DisableDXT` flag is set (`0x5ef744`, `0x5ef760`). With the flag, `0x5eef90` unpacks DXT3 to A4R4G4B4 and DXT1 to A1R5G5B5, and to A8R8G8B8 only if those formats are missing.
+- `CONFIRMED` static: the renderer reads that option by asking whether the key exists (`0x6cb77f`) and ignores its value. `DisableHWTnL`, `DisableVSync`, `DisableTrilinearFiltering` and the other switches in that list are read the same way, `DisableHWTnL` with an extra test. This also explains why `DisableDXT 0` gave an A4R4G4B4 fence texture in EXP-007.
+- `CONFIRMED` at runtime: `DisableDXT 1` and `DisableDXT 0` give the same steps. Without the line, or with the line and the `textures` fix, the beam is smooth.
+- `CONFIRMED` with `textures` on, the main menu and the start of all 13 missions run. In the club the process holds 246 MB instead of 225 MB, and at the start of `C08-1` 263 MB instead of 230 MB.
+- One start of `C08-1` with `textures` on crashed 63 ms after Escape skipped the cutscene: access violation at `0x6e985f`, in the sound thread's Ogg Vorbis decoder. It did not come back in 34 more starts, 17 with the fix and 17 without. `CONFIRMED` static: closing a stream (`0x67e110`) and decoding it (`0x67de90`) take no lock. `INFERRED`: the game closed the cutscene's music during a decode, which does not involve textures. `OPEN`: the same crash with the fix off.
+- The club's lights pulse, so single screenshots differ in brightness with and without fixes. With `smoke` on, its colours match `PostFilterLOD 0`.
+
+`OPEN`: normal play, and whether other defects of the list come from the reduced textures.
+
+Raw data: `samples/local/exp-010/` (not in the repository).

@@ -5,6 +5,7 @@
 #include "../../src/fixes/aspect.h"
 #include "../../src/fixes/glow.h"
 #include "../../src/fixes/menulight.h"
+#include "../../src/fixes/smoke.h"
 #include "../../src/fixes/menuscale.h"
 #include "../../src/fixes/scroll.h"
 #include "../../src/fixes/twosided.h"
@@ -471,5 +472,12 @@ int main() {
           "a truncated shader is not");
     shader[shader.size() - 2] = 0xb0ff0000;  // the other table pass takes its alpha from the texture
     Check(!IsColourTableShader(shader.data(), shader.size()), "another table pass is not");
+
+    // Last entry of the red, green and blue tables, as captured in the missions.
+    Check(IsSlaughterhouseGreyMix(0xa92a2a, 0x2aa92a, 0x2a2aa9), "the slaughterhouse's grey mix is recognized");
+    Check(IsSlaughterhouseGreyMix(0xffa92a2a, 0xff2aa92a, 0xff2a2aa9), "whatever the unused alpha holds");
+    Check(!IsSlaughterhouseGreyMix(0xff0000, 0x00ff00, 0x0000ff), "neutral tables are not");
+    Check(!IsSlaughterhouseGreyMix(0x2a2aa9, 0x2aa92a, 0xa92a2a), "tables in another order are not");
+    Check(!IsSlaughterhouseGreyMix(0xa85454, 0x54a854, 0x545454), "another mission's mix is not");
     return failures ? 1 : 0;
 }

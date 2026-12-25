@@ -11,10 +11,13 @@ extern const Fix kTwoSidedFix;
 extern const Fix kGlowFix;
 extern const Fix kScrollFix;
 extern const Fix kMenuLightFix;
+extern const Fix kSmokeFix;
+extern const Fix kTexturesFix;
 
 // settings stays after framelimit and aspect: it reconfigures both live.
 const Fix* const kFixes[] = {&kFrameLimitFix, &kTimerFix,     &kAspectFix,    &kTwoSidedFix, &kGlowFix,
-                             &kScrollFix,     &kMenuLightFix, &kMenuScaleFix, &kSettingsFix};
+                             &kScrollFix,     &kMenuLightFix, &kSmokeFix,     &kTexturesFix,
+                             &kMenuScaleFix,  &kSettingsFix};
 const size_t kFixCount = sizeof kFixes / sizeof kFixes[0];
 
 }  // namespace contracts

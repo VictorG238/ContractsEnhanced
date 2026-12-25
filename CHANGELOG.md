@@ -5,6 +5,8 @@
 - Add the `twosided` fix, off by default. It draws the far half of the fence around the tree outside the asylum (mission `C01-1`), which the original game leaves out. No other surface changes.
 - Add the `scroll` fix, off by default. It moves the textures a level sets in motion, such as the rain running down the windows of the main menu and the manor. The game's Direct3D renderer calculates the movement but never switches it on.
 - Add the `menulight` fix, off by default. It keeps the main menu's lamp in its warm colour, as the OpenGL renderer shows it, together with the blue beam of the lightning. Missions keep their colours.
+- Add the `smoke` fix, off by default. It gives the slaughterhouse (mission `C01-2`) the blue-green smoke and walls that the OpenGL renderer shows, and keeps the glow of its lamps and blue tubes. The original turns that mission half grey. Other missions keep their colours.
+- Add the `textures` fix, off by default. With a `DisableDXT` line in `HitmanContracts.ini`, even `DisableDXT 0`, the game cuts its textures to 16 or 32 levels per colour, and soft lights such as the beam over the club's dance floor break into steps. The fix keeps their full colours.
 - Add the `glow` fix, off by default. Light beams and glow keep the softness they have at 640x480 instead of breaking into thin rays at higher resolutions.
 - Add a frame capture diagnostic for rendering research (`[capture] Enabled=1`, off by default). F11 writes the next frame's draw calls, their render and texture states and the frame's textures as PNG files to `contracts-enhanced-capture\`; the log also records the device capabilities and the format checks and texture creations the renderer makes.
 

@@ -30,6 +30,7 @@ bool g_hookIndexedDraw = false;
 bool g_hookCreateTexture = false;
 bool g_hookTextureTransform = false;
 bool g_hookPrimitive = false;
+bool g_hookFormats = false;
 int64_t g_frequency = 0;
 HMODULE g_self = nullptr;
 void* g_exceptionHandler = nullptr;
@@ -191,6 +192,7 @@ BOOL CALLBACK Initialize(PINIT_ONCE, PVOID, PVOID*) {
             g_hookCreateTexture |= fix->onCreateRenderTarget != nullptr;
             g_hookTextureTransform |= fix->onTextureTransform != nullptr;
             g_hookPrimitive |= fix->onSkipPrimitive != nullptr;
+            g_hookFormats |= fix->onRefuseTextureFormat != nullptr;
         }
         Log("fix %ls: %s", fix->id, active ? "configured" : "inactive");
     }
@@ -418,7 +420,7 @@ HRESULT WINAPI DrawPrimitive(void* self, DWORD type, UINT start, UINT count) {
             if (fix->onSkipPrimitive && fix->onSkipPrimitive(self)) return S_OK;
         }
     }
-    framecap::OnDraw(self, "DP", type, count, 0, 0);
+    framecap::OnDraw(self, "DP", type, count, 0, start, 0);
     const bool swapped = BeginOverlayDraw(self);
     const HRESULT result = g_drawPrimitive.original(self, type, start, count);
     EndOverlayDraw(self, swapped);
@@ -434,7 +436,7 @@ HRESULT WINAPI DrawIndexedPrimitive(void* self, DWORD type, UINT minIndex, UINT 
             break;
         }
     }
-    framecap::OnDraw(self, "DIP", type, count, vertices, 0);  // records the states the draw really uses
+    framecap::OnDraw(self, "DIP", type, count, vertices, minIndex, 0);  // records the states the draw really uses
     const bool swapped = BeginOverlayDraw(self);
     const HRESULT result = g_drawIndexedPrimitive.original(self, type, minIndex, vertices, start, count);
     EndOverlayDraw(self, swapped);
@@ -443,7 +445,7 @@ HRESULT WINAPI DrawIndexedPrimitive(void* self, DWORD type, UINT minIndex, UINT 
 }
 
 HRESULT WINAPI DrawPrimitiveUP(void* self, DWORD type, UINT count, const void* data, UINT stride) {
-    framecap::OnDraw(self, "DPUP", type, count, 0, stride);
+    framecap::OnDraw(self, "DPUP", type, count, 0, 0, stride);
     const bool swapped = BeginOverlayDraw(self);
     const HRESULT result = g_drawPrimitiveUP.original(self, type, count, data, stride);
     EndOverlayDraw(self, swapped);
@@ -452,7 +454,7 @@ HRESULT WINAPI DrawPrimitiveUP(void* self, DWORD type, UINT count, const void* d
 
 HRESULT WINAPI DrawIndexedPrimitiveUP(void* self, DWORD type, UINT minIndex, UINT vertices, UINT count,
                                       const void* indices, DWORD format, const void* data, UINT stride) {
-    framecap::OnDraw(self, "DIPUP", type, count, vertices, stride);
+    framecap::OnDraw(self, "DIPUP", type, count, vertices, 0, stride);
     const bool swapped = BeginOverlayDraw(self);
     const HRESULT result =
         g_drawIndexedPrimitiveUP.original(self, type, minIndex, vertices, count, indices, format, data, stride);
@@ -462,8 +464,12 @@ HRESULT WINAPI DrawIndexedPrimitiveUP(void* self, DWORD type, UINT minIndex, UIN
 
 HRESULT WINAPI CheckDeviceFormat(void* self, UINT adapter, DWORD type, DWORD adapterFormat, DWORD usage,
                                   DWORD resourceType, DWORD format) {
-    const HRESULT result =
-        g_checkDeviceFormat.original(self, adapter, type, adapterFormat, usage, resourceType, format);
+    HRESULT result = g_checkDeviceFormat.original(self, adapter, type, adapterFormat, usage, resourceType, format);
+    if (g_hookFormats && usage == 0 && resourceType == d3d8::kResourceTexture) {
+        for (const auto* fix : g_activeFixes) {
+            if (fix->onRefuseTextureFormat && fix->onRefuseTextureFormat(format)) result = d3d8::kNotAvailable;
+        }
+    }
     framecap::OnCheckDeviceFormat(adapterFormat, usage, resourceType, format, result);
     return result;
 }
@@ -569,7 +575,7 @@ extern "C" void* WINAPI Direct3DCreate8(UINT sdkVersion) {
         if (g_logLevel || g_hookPresent || g_hookProjection || g_hookOverlay || g_hookIndexedDraw ||
             g_hookCreateTexture || g_hookTextureTransform || g_hookPrimitive || framecap::Enabled())
             g_createDevice.Install(d3d, d3d8::kCreateDevice, CreateDevice, "CreateDevice");
-        if (framecap::Enabled())
+        if (g_hookFormats || framecap::Enabled())
             g_checkDeviceFormat.Install(d3d, d3d8::kCheckDeviceFormat, CheckDeviceFormat, "CheckDeviceFormat");
     }
     return d3d;

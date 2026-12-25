@@ -22,7 +22,8 @@ void OnValidateDevice(void* device, HRESULT result, DWORD passes, void* caller);
 // present count reaches `AtPresent`.
 void OnPresent(void* device, HWND window);
 bool Capturing(void* device);
-void OnDraw(void* device, const char* call, DWORD type, UINT primitives, UINT vertices, UINT upStride);
+// `first` is the first vertex of the draw in its vertex buffer, before the index buffer's base.
+void OnDraw(void* device, const char* call, DWORD type, UINT primitives, UINT vertices, UINT first, UINT upStride);
 void OnClear(void* device, DWORD rects, DWORD flags, DWORD color, float z, DWORD stencil);
 void OnSetRenderTarget(void* device, void* target, void* depth, HRESULT result);
 // Ends a capture in progress, for example before a device Reset.

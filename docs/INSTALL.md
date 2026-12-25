@@ -41,9 +41,11 @@ choices. Uninstall from Windows Settings > Apps > Installed apps > Contracts Enh
 | `[twosided] Enabled` | `1` draws the far half of the fence around the tree outside the asylum (mission `C01-1`), which the original game leaves out. `0` by default. |
 | `[scroll] Enabled` | `1` moves scrolling textures, such as the rain running down the main menu's window, which Direct3D draws still. `0` by default. |
 | `[menulight] Enabled` | `1` gives the main menu's lamp its warm colour, as in the OpenGL renderer. Steam 1.0.0.175 only. `0` by default. |
+| `[smoke] Enabled` | `1` gives the slaughterhouse (mission `C01-2`) its blue-green smoke and walls, as in the OpenGL renderer, and keeps the glow of its lamps and tubes. `0` by default. |
+| `[textures] Enabled` | `1` keeps the colours of textures smooth when `HitmanContracts.ini` has a `DisableDXT` line (with any value), which otherwise breaks soft lights into steps. `0` by default. |
 | `[glow] Enabled` | `1` keeps light beams and glow as soft at high resolutions as at 640×480. `0` by default. |
 | `[log] Level` | `0` silent, `1` setup and fix status, `2` adds projection and frame cadence diagnostics. |
-| `[capture] Enabled`, `Key`, `AtPresent` | Rendering research only, off by default. Logs device capabilities, format checks, texture creation and `ValidateDevice` results; the key (default 122, F11) or the present count `AtPresent` writes one frame's draws and textures to `contracts-enhanced-capture\`. |
+| `[capture] Enabled`, `Key`, `AtPresent`, `Vertices` | Rendering research only, off by default. Logs device capabilities, format checks, texture creation and `ValidateDevice` results; the key (default 122, F11) or the present count `AtPresent` writes one frame's draws and textures to `contracts-enhanced-capture\`. `Vertices=1` adds texture matrices and vertex colours. |
 
 ## Using the panel
 

@@ -48,6 +48,9 @@ int main() {
     CheckEqual(capture::FormatName(75), "D24S8", "depth format");
     CheckEqual(capture::FvfName(0x144), "XYZRHW|DIFFUSE|TEX1", "pre-transformed FVF");
     CheckEqual(capture::FvfName(0x252), "XYZ|NORMAL|DIFFUSE|TEX2", "lit FVF");
+    CheckEqual(std::to_string(capture::DiffuseOffset(0x152)), "24", "diffuse after position and normal");
+    CheckEqual(std::to_string(capture::DiffuseOffset(0x144)), "16", "diffuse after a pre-transformed position");
+    CheckEqual(std::to_string(capture::DiffuseOffset(0x112)), "-1", "no diffuse");
     CheckEqual(capture::PrimitiveName(5), "TRISTRIP", "primitive type");
 
     // Only changed, readable states are listed, unless `all` is set.

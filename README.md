@@ -31,6 +31,8 @@ while the game is running.
 | `twosided` | Draws the whole fence around the tree outside the asylum; the original leaves out its far half. Off by default (`[twosided] Enabled=1` in `contracts-enhanced.ini`) |
 | `scroll` | Moves scrolling textures, such as the rain running down the windows of the main menu and the manor, which Direct3D draws still. Off by default (`[scroll] Enabled=1`) |
 | `menulight` | Gives the main menu's lamp its warm colour, as in the OpenGL renderer, and keeps the blue beam of the lightning. Off by default (`[menulight] Enabled=1`) |
+| `smoke` | Gives the slaughterhouse its blue-green smoke and walls, as in the OpenGL renderer, and keeps the glow of its lamps and blue tubes. Off by default (`[smoke] Enabled=1`) |
+| `textures` | Keeps soft lights smooth, such as the beam over the club's dance floor, when `HitmanContracts.ini` has a `DisableDXT` line; the original breaks them into steps. Off by default (`[textures] Enabled=1`) |
 | `glow` | Keeps light beams and glow as soft at high resolutions as at 640x480; the original breaks them into thin rays. Off by default (`[glow] Enabled=1`) |
 
 ![The fence around the tree outside the asylum: the original game draws only its near half, Contracts Enhanced draws all of it](docs/images/fence-before-after.jpg)
@@ -40,6 +42,10 @@ while the game is running.
 ![The main menu during a lightning flash: a white lamp and still rain in the original game, a warm lamp and rain running down the window with Contracts Enhanced](docs/images/menu-before-after.gif)
 
 *`menulight`, `scroll` and `glow`, original game on the left, fixes on the right. The lightning flash plays at a quarter of its speed to show the rain moving.*
+
+![The meat truck and the club's dance floor in the slaughterhouse: grey smoke and walls and a stepped light beam in the original game, blue-green smoke and walls and a smooth beam with Contracts Enhanced](docs/images/slaughterhouse-before-after.gif)
+
+*`smoke`, `textures` and `glow` in the truck and over the club's dance floor, original game on the left, same cameras on the right.*
 
 A wider field of view or Hor+ also widens what the engine draws: its culling frustum, its level-of-detail angle and
 the clip of openings between rooms follow the view, so walls and buildings at the screen edges are not cut off.

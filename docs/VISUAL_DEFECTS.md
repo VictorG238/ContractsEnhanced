@@ -6,7 +6,7 @@ This is the work list for the rendering defects of the PC version, one entry per
 
 - Owner's visual inventory (PDF, 4 pages, 8 side-by-side comparisons, 2026-11-28) built from frames of a 2:02 comparison video by the channel Manic Panic. The video compares the Steam PC build's Direct3D renderer with its OpenGL renderer (`DrawDll RenderOpenGL.dll`) and points out each defect in subtitles.
 - The video does not show a console frame. The owner reports that the same defects are known from comparisons with the PS2 and other console versions. Target appearance for entries without a clear "correct" side needs a console reference (see VD-01a, VD-03b, VD-08).
-- `CONFIRMED` the executable embeds both renderers: it contains the names `RenderD3D.dll` and `RenderOpenGL.dll` and imports both `d3d8.dll` and `OPENGL32.dll` ([executable analysis](EXECUTABLE_ANALYSIS.md)). Both renderers draw the same scene data, so `INFERRED`: a defect that appears with D3D and not with OpenGL comes from the D3D back end (the renderer code, the D3D8 runtime or the driver), not from the level data.
+- `CONFIRMED` the executable embeds both renderers: it contains the names `RenderD3D.dll` and `RenderOpenGL.dll` and imports both `d3d8.dll` and `OPENGL32.dll` ([executable analysis](EXECUTABLE_ANALYSIS.md)). Both renderers draw the same scene data, so `INFERRED`: a defect that appears with D3D and not with OpenGL comes from the D3D back end (the renderer code, the D3D8 runtime or the driver), not from the level data. Exception found in EXP-009: only D3D applies the level's post-filter settings, so those can also cause a difference.
 - Every observation below is `CONFIRMED` only as a frame of the video. Nothing is reproduced locally yet. Camera positions differ between the two sides of most comparisons, so they are not pixel comparisons.
 
 ## Strategy
@@ -22,13 +22,13 @@ This is the work list for the rendering defects of the PC version, one entry per
 | Step | Purpose | Status |
 |---|---|---|
 | P0.1 | Isolated copy under `samples/local/` with two launch profiles, D3D and OpenGL, differing only in `DrawDll`. ReShade's `opengl32.dll` stays out of the copy. | Done: `samples/local/game`, hash-matched; `DrawDll` switched per run. |
-| P0.2 | Reach each scene quickly: `DefaultScene` per mission and a save near each spot. Identify the missions marked "to identify" below. | Main menu done (`DefaultScene=MainMenu.gms`). Every scene captured in the live game by the owner and identified from its textures ([EXP-006](RESEARCH_LOG.md#exp-006--mission-captures-of-the-video-scenes-vd-02-to-vd-08)). Missions known for every scene but the river (VD-04), and the owner's exact camera can be replayed in the isolated copy ([EXP-007](RESEARCH_LOG.md#exp-007--fence-culling-vd-08)). |
-| P0.3 | Diagnostic D3D8 frame capture in the proxy: on a hotkey, log one frame's draws with their render states, texture stage states, bound texture formats and sizes, FVF or shader handle and primitive counts. | Done: `[capture]` ([fix catalog](FIXES.md#proxy-diagnostics)), F11 or `AtPresent`, textures saved as PNG. Missing for EXP-006: the texture matrices and the final image. |
+| P0.2 | Reach each scene quickly: `DefaultScene` per mission and a save near each spot. Identify the missions marked "to identify" below. | Main menu done (`DefaultScene=MainMenu.gms`). Every scene captured in the live game by the owner and identified from its textures ([EXP-006](RESEARCH_LOG.md#exp-006--mission-captures-of-the-video-scenes-vd-02-to-vd-08)). Missions known for every scene, and the owner's exact camera can be replayed in the isolated copy ([EXP-007](RESEARCH_LOG.md#exp-007--fence-culling-vd-08)). |
+| P0.3 | Diagnostic D3D8 frame capture in the proxy: on a hotkey, log one frame's draws with their render states, texture stage states, bound texture formats and sizes, FVF or shader handle and primitive counts. | Done: `[capture]` ([fix catalog](FIXES.md#proxy-diagnostics)), F11 or `AtPresent`, textures saved as PNG. `Vertices=1` adds texture matrices and vertex colours (EXP-009). Still missing: the final image. |
 | P0.4 | OpenGL reference capture of the same frames (apitrace supports both D3D8 and OpenGL; third-party download, needs approval). | `OPEN`; screenshots of the game window (`PrintWindow`) cover visual comparisons for now. |
-| P0.5 | Cheap discriminators in D3D, one at a time: `DisableBump 0/1`, `DisableDXT 0/1`, `WeatherEffects 0/1`, `PostFilterLOD`, `ShadowDetail`. The local `HitmanContracts.ini` runs with `DisableDXT 1` and `DisableTrilinearFiltering 1`, which must be ruled out as causes. | `PostFilterLOD` done for the menu (EXP-005). `DisableDXT 1` keeps soft alpha on the smoke (A8R8G8B8) and the rain streaks (A4R4G4B4) (EXP-006); a run with `DisableDXT 0` and the other switches `OPEN`. |
+| P0.5 | Cheap discriminators in D3D, one at a time: `DisableBump 0/1`, `DisableDXT 0/1`, `WeatherEffects 0/1`, `PostFilterLOD`, `ShadowDetail`. The local `HitmanContracts.ini` runs with `DisableDXT 1` and `DisableTrilinearFiltering 1`, which must be ruled out as causes. | `PostFilterLOD` done for the menu (EXP-005). `DisableDXT 1` keeps soft alpha on the smoke (A8R8G8B8) and the rain streaks (A4R4G4B4) (EXP-006); `DisableDXT` reduces colours whatever its value, only removing the line turns it off (EXP-010, VD-09). The other switches `OPEN`. |
 | P0.6 | Alternative D3D8 implementation run (strategy step 2). | `OPEN`, needs approval. Lower priority: the runtime refuses nothing the renderer needs (EXP-005). |
 | P0.7 | Console reference frames (PS2 or Xbox) for VD-01a, VD-01b, VD-03b and VD-08: the menu during a lightning flash, the blue room's tubes, the fence. | Menu done (two PS2 frames, 2026-11-28); tubes, fence and every scene of step 2 `OPEN`. |
-| P0.8 | For each D3D-only entry, compare D3D at `PostFilterLOD 2` and `0` in the same scene. | Menu done (EXP-005); other scenes `OPEN`. |
+| P0.8 | For each D3D-only entry, compare D3D at `PostFilterLOD 2` and `0` in the same scene. | Menu (EXP-005) and slaughterhouse (EXP-009) done; other scenes `OPEN`. |
 
 ## Defects
 
@@ -66,22 +66,26 @@ Status values: `OPEN` (not started), `REPRODUCED`, `CAUSE FOUND`, `FIX IN TEST`,
 
 #### VD-02 — smoke in the slaughterhouse corridor
 
-- Video 00:18–00:35, corridor with a hanging carcass, a ceiling vent and blood on the floor (mission `C01-2`, `INFERRED` from a texture). The author says the smoke is broken in D3D and correct in OpenGL.
-- Observed: D3D draws the haze as a flat grey layer; OpenGL as a bluish volume that blends into the corridor. The D3D frame also shows a bright lamp sprite at the ceiling that the OpenGL frame does not (possibly the camera).
-- `HYPOTHESIS`: blend factors or fog interaction on the smoke sprites (for example fog applied to additive particles, `D3DRS_FOGENABLE` or `FOGCOLOR` on blended draws, or a missing alpha-modulate stage). P0.3/P0.4 capture of one smoke draw settles it.
-- `CONFIRMED` in the owner's slaughterhouse captures ([EXP-006](RESEARCH_LOG.md#exp-006--mission-captures-of-the-video-scenes-vd-02-to-vd-08)): the smoke is two A8R8G8B8 sprite textures with soft alpha, drawn `SRCALPHA/INVSRCALPHA` (one batch `SRCALPHA/ONE`) with fog on, after the room's environment-map draws, and stage 0 still has `TEXTURETRANSFORMFLAGS COUNT2` from those draws.
-- `HYPOTHESIS`, now the lead: the leaked texture transform applies the reflection's matrix to the sprites' plain coordinates, so each sprite samples part of its texture and loses its soft edges. The capture must record the texture matrix to confirm it; a fix would clear the flag for draws without texture-coordinate generation, where the matrix shows the leak.
-- Status: `OPEN`.
+- Video 00:18–00:35, corridor with a hanging carcass, a ceiling vent and blood on the floor (the start of mission `C01-2`). The author says the smoke is broken in D3D and correct in OpenGL.
+- Observed: D3D draws the haze and the whole corridor grey; OpenGL draws them blue-green. The bright lamp at the ceiling of the D3D frame is the post filter's glow.
+- `CONFIRMED` in [EXP-009](RESEARCH_LOG.md#exp-009--slaughterhouse-smoke-and-blue-room-vd-02-vd-03): the smoke sprites are drawn right. With `PostFilterLOD 0`, D3D shows the same smoke and room as OpenGL. The grey comes from one pass of the D3D post filter, whose colour tables mix each channel with a sixth of each of the others.
+- `CONFIRMED`: those tables are the mission's own data, not a mistake of the renderer. `OPEN`: whether the PS2 shows this scene grey too.
+- Ruled out: the texture transform left on by earlier draws (it moves the sprites by one texel), red and blue swapped in the vertex colours, and more smoke at higher frame rates.
+- Fix: [`smoke`](FIXES.md#smoke), which leaves that pass out. It follows OpenGL, which the owner takes as correct here.
+- Status: `FIX IN TEST`; off by default until the owner has seen it.
 
 #### VD-03a — smoke in the blue room
 
-- Video 00:35–00:52, tiled room with blue neon tubes along the ceiling (mission `C01-2`, `INFERRED` from a texture). The author says the smoke is broken again in D3D and correct in OpenGL. Same effect as VD-02.
-- Status: `OPEN`.
+- Video 00:35–00:52, tiled room with blue neon tubes along the ceiling (mission `C01-2`). The author says the smoke is broken again in D3D and correct in OpenGL.
+- `CONFIRMED` in the lounge of `C01-2` (engine name `C01-2_1st_Party_Room_101`): same cause as VD-02, the same colour tables. `INFERRED`: it is the video's room, from its tubes, beams, tiles and blue flowerpots.
+- Fix: [`smoke`](FIXES.md#smoke), as for VD-02.
+- Status: `FIX IN TEST`; off by default until the owner has seen it.
 
 #### VD-03b — glow of the blue tubes (constraint)
 
 - Same scene: OpenGL draws the tubes as thin lines and loses most of the halo that D3D draws. The author calls OpenGL "also broken" here.
-- This is not a D3D defect. It is a constraint on the Group B fix: the tube glow must survive. `INFERRED` from EXP-005: the halo belongs to the D3D post filter, which OpenGL does not draw. `OPEN`: which halo matches the console version (P0.7).
+- This is not a D3D defect. It is a constraint on the Group B fix: the tube glow must survive.
+- `CONFIRMED` in [EXP-009](RESEARCH_LOG.md#exp-009--slaughterhouse-smoke-and-blue-room-vd-02-vd-03): the halo belongs to the D3D post filter and disappears with `PostFilterLOD 0`. With the `smoke` fix the tubes keep it and are blue instead of pale. `OPEN`: which halo matches the console version (P0.7).
 
 ### Group C — water and weather
 
@@ -89,6 +93,7 @@ Status values: `OPEN` (not started), `REPRODUCED`, `CAUSE FOUND`, `FIX IN TEST`,
 
 - Video 00:52–01:08, river at night in the rain, inflatable boat by the bank, reeds. The author says the river is "completely broken" in D3D and fixed in OpenGL.
 - Observed: D3D covers the water surface with many bright round dots; OpenGL draws a smooth surface with the rain streaks still visible.
+- `CONFIRMED` reproduced (2026-12-25): the start view of mission `C03-1` shows the inflatable boat, the reeds and the dots on the water.
 - `HYPOTHESIS`: rain splash or ripple sprites drawn with the wrong size or blending (point sprites and `D3DRS_POINTSIZE`/`POINTSCALE` behave differently between D3D8 implementations), or a water reflection or bump stage failing to one texel. P0.6 is a strong discriminator here.
 - `CONFIRMED` in the owner's river capture ([EXP-006](RESEARCH_LOG.md#exp-006--mission-captures-of-the-video-scenes-vd-02-to-vd-08)): no point sprites are used. The rain draws 1430 splash quads from an atlas of round soft dots, additive and with fog off, then 16000 streak triangles. Shiny objects get an additive camera-reflection pass with a texture of bright blobs.
 - `HYPOTHESIS`, now the lead: the dots are the splash quads, too bright without fog or enlarged by the post filter's glow. P0.8 at the same spot, then a run with the splash draw skipped, separate the two.
@@ -123,12 +128,19 @@ Status values: `OPEN` (not started), `REPRODUCED`, `CAUSE FOUND`, `FIX IN TEST`,
 - Fix: [`twosided`](FIXES.md#twosided), limited to this fence's texture. `CONFIRMED` in the isolated game at both captured views.
 - Status: `FIX IN TEST`; off by default until the owner has seen it while playing.
 
+#### VD-09 — stepped light beam over the club's dance floor
+
+- Reported by the owner (2026-12-25), not in the video. In mission `C01-2` the beam under the dancer's cage ends in blocky steps with a green rim.
+- `CONFIRMED` cause ([EXP-010](RESEARCH_LOG.md#exp-010--stepped-light-beam-in-the-club-vd-09)): with a `DisableDXT` line in `HitmanContracts.ini`, the game unpacks its compressed textures into 16-bit ones. The beam's texture is left with 16 levels per colour, and the scene adds up to 66 copies of it. Not caused by the other fixes: the original shows it too.
+- Fix: [`textures`](FIXES.md#textures), which applies to every texture of every mission.
+- Status: `FIX IN TEST`; off by default until the owner has seen it.
+
 ## Order of work
 
 1. Phase 0 steps P0.1–P0.3 and P0.5 (no third-party software). Done for the main menu.
 2. P0.8 in every D3D-only scene (VD-02, VD-03a, VD-04, VD-05, VD-06, VD-07): D3D at `PostFilterLOD 2` and `0`, with a capture at each. This splits the list into post-filter entries and scene-draw entries.
-3. Scene-draw entries, Group A first, then Group B (keeping VD-03b's glow), VD-04 and VD-07.
-4. Post-filter entries found in step 2, each against a console reference: keep the post filter where the console has it, and tune a specific pass only where the console clearly differs or the owner decides otherwise (VD-01a).
+3. Scene-draw entries: Group A first, then VD-04 and VD-07. Group B turned out to be the post filter; fix in test.
+4. Post-filter entries found in step 2, each against a console reference: keep the post filter where the console has it, and tune a specific pass only where the console clearly differs or the owner decides otherwise (VD-01a, VD-02, VD-03a).
 5. VD-08: moved first at the owner's request (2026-12-25); fix in test.
 
 Each fix gets its own `contracts-enhanced.ini` section, stays off until confirmed in the game, and leaves the original rendering unchanged when disabled or when its checks fail.

@@ -31,6 +31,16 @@ bool IsColourTableShader(const uint32_t* tokens, size_t count) {
     return false;
 }
 
+bool IsColourTablePass(void* device) {
+    DWORD shader = 0;
+    uint32_t code[256];
+    DWORD size = sizeof code;
+    return SUCCEEDED(d3d8::MethodAt<d3d8::GetShader>(device, d3d8::kGetPixelShader)(device, &shader)) && shader &&
+           SUCCEEDED(d3d8::MethodAt<d3d8::GetShaderFunction>(device, d3d8::kGetPixelShaderFunction)(
+               device, shader, code, &size)) &&
+           IsColourTableShader(code, size / sizeof *code);
+}
+
 namespace {
 
 // The game's own test at 0x56e09e: globals->GetBool("InsideMainMenu", &value).
@@ -65,13 +75,7 @@ bool InsideMainMenu() {
 }
 
 bool SkipPrimitive(void* device) {
-    DWORD shader = 0;
-    uint32_t code[256];
-    DWORD size = sizeof code;
-    if (FAILED(d3d8::MethodAt<d3d8::GetShader>(device, d3d8::kGetPixelShader)(device, &shader)) || !shader ||
-        FAILED(d3d8::MethodAt<d3d8::GetShaderFunction>(device, d3d8::kGetPixelShaderFunction)(device, shader, code,
-                                                                                             &size)) ||
-        !IsColourTableShader(code, size / sizeof *code)) return false;
+    if (!IsColourTablePass(device)) return false;
     const bool skip = InsideMainMenu();
     if (skip != g_skipping) g_log("menulight: colour tables %s", skip ? "off in the main menu" : "on");
     g_skipping = skip;

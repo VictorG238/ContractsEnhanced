@@ -22,12 +22,14 @@ constexpr unsigned kMaxLoggedDiagnostics = 128;
 constexpr UINT kDumpSize = 256;  // textures are dumped at the first mip level that fits this size
 constexpr DWORD kLockReadOnly = 0x10;
 constexpr DWORD kTopDisable = 1;
+constexpr DWORD kTextureTransformFlags = 24;
 
 bool g_enabled = false;
 LogFunction g_log = nullptr;
 wchar_t g_directory[MAX_PATH]{};
 int g_key = VK_F11;
 unsigned g_atPresent = 0;
+bool g_logVertices = false;
 unsigned g_presents = 0;
 bool g_keyDown = false;
 
@@ -150,6 +152,54 @@ void BeginCapture(void* device) {
                                  "since the previous draw; the first draw lists all of them.\n", g_presents);
 }
 
+// The first vertices' diffuse colours and texture coordinates, and stage 0's texture matrix while it is in use.
+void WriteVertices(void* device, const char* call, DWORD fvf, UINT stride, UINT first, UINT vertices) {
+    std::string line = "    vtx";
+    char text[128];
+    DWORD transform = 0;
+    d3d8::Matrix matrix{};
+    if (SUCCEEDED(Slot<d3d8::GetTextureStageState>(device, d3d8::kGetTextureStageState)(
+            device, 0, kTextureTransformFlags, &transform)) && transform &&
+        SUCCEEDED(Slot<d3d8::GetTransform>(device, d3d8::kGetTransform)(device, d3d8::kTexture0, &matrix))) {
+        std::snprintf(text, sizeof text, " texm=(%g,%g; %g,%g; %g,%g; %g,%g)", matrix.m[0][0], matrix.m[0][1],
+                      matrix.m[1][0], matrix.m[1][1], matrix.m[2][0], matrix.m[2][1], matrix.m[3][0], matrix.m[3][1]);
+        line += text;
+    }
+    const int diffuse = (fvf & 1) ? -1 : capture::DiffuseOffset(fvf);
+    const UINT textures = (fvf >> 8) & 0xf;
+    void* buffer = nullptr;
+    UINT unused = 0;
+    if (diffuse >= 0 && stride && std::strcmp(call, "DIP") == 0 &&
+        SUCCEEDED(Slot<d3d8::GetStreamSource>(device, d3d8::kGetStreamSource)(device, 0, &buffer, &unused)) && buffer) {
+        void* indices = nullptr;
+        UINT base = 0;
+        if (SUCCEEDED(Slot<d3d8::GetIndices>(device, d3d8::kGetIndices)(device, &indices, &base))) Release(indices);
+        const UINT count = vertices < 8 ? vertices : 8;
+        BYTE* data = nullptr;
+        if (SUCCEEDED(Slot<d3d8::LockBuffer>(buffer, d3d8::kVertexBufferLock)(buffer, (base + first) * stride,
+                                                                               count * stride, &data, kLockReadOnly)) &&
+            data) {
+            for (UINT i = 0; i < count; ++i) {
+                const BYTE* vertex = data + i * stride;
+                DWORD color = 0;
+                std::memcpy(&color, vertex + diffuse, sizeof color);
+                std::snprintf(text, sizeof text, " %08lx", color);
+                line += text;
+                float uv[2]{};
+                const UINT offset = diffuse + 4 + (fvf & 0x080 ? 4 : 0);
+                if (textures && offset + sizeof uv <= stride) {
+                    std::memcpy(uv, vertex + offset, sizeof uv);
+                    std::snprintf(text, sizeof text, "@%.2f,%.2f", uv[0], uv[1]);
+                    line += text;
+                }
+            }
+            Slot<d3d8::UnlockBuffer>(buffer, d3d8::kVertexBufferUnlock)(buffer);
+        }
+        Release(buffer);
+    }
+    if (line.size() > 7) Write(line);
+}
+
 }  // namespace
 
 void Configure(const wchar_t* iniPath, const wchar_t* directory, LogFunction log) {
@@ -158,6 +208,7 @@ void Configure(const wchar_t* iniPath, const wchar_t* directory, LogFunction log
     const UINT key = GetPrivateProfileIntW(L"capture", L"Key", VK_F11, iniPath);
     g_key = key > 0 && key < 256 ? static_cast<int>(key) : VK_F11;
     g_atPresent = GetPrivateProfileIntW(L"capture", L"AtPresent", 0, iniPath);
+    g_logVertices = GetPrivateProfileIntW(L"capture", L"Vertices", 0, iniPath) == 1;
     wcscpy_s(g_directory, directory);
     if (g_enabled && g_log)
         g_log("capture: enabled, key 0x%02x, automatic capture at present %u", g_key, g_atPresent);
@@ -255,7 +306,7 @@ void OnPresent(void* device, HWND window) {
 
 bool Capturing(void* device) { return g_capture.file && g_capture.device == device; }
 
-void OnDraw(void* device, const char* call, DWORD type, UINT primitives, UINT vertices, UINT upStride) {
+void OnDraw(void* device, const char* call, DWORD type, UINT primitives, UINT vertices, UINT first, UINT upStride) {
     if (!Capturing(device)) return;
     if (++g_capture.draws > kMaxDraws) return;
     auto& c = g_capture;
@@ -353,6 +404,15 @@ void OnDraw(void* device, const char* call, DWORD type, UINT primitives, UINT ve
             const bool all = c.first || !c.stageShown[stage];
             if (disabled) {
                 if (all || c.stageStates[stage][0] != values[0]) line += " COLOROP=DISABLE";
+                if (ps) {  // a pixel shader samples textures whatever the stage's operation
+                    void* texture = nullptr;
+                    Slot<d3d8::GetTexture>(device, d3d8::kGetTexture)(device, stage, &texture);
+                    if (texture) {
+                        line += TextureLine(stage, texture);
+                        DumpTexture(texture);
+                    }
+                    Release(texture);
+                }
             } else {
                 capture::AppendChanges(line, capture::kStageStates, capture::kStageStateCount, c.stageStates[stage],
                                        values, stageKnown, all);
@@ -367,8 +427,9 @@ void OnDraw(void* device, const char* call, DWORD type, UINT primitives, UINT ve
         }
         c.stageShown[stage] = active;
         std::memcpy(c.stageStates[stage], values, sizeof values);
-        if (disabled) active = false;
+        if (disabled && !ps) active = false;
     }
+    if (g_logVertices) WriteVertices(device, call, vs, stride, first, vertices);
     c.first = false;
 }
 

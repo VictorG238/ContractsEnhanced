@@ -24,8 +24,8 @@ constexpr DWORD kUsageRenderTarget = 1;
 constexpr DWORD kZFunc = 23;
 constexpr DWORD kCmpLessEqual = 4, kCmpAlways = 8;
 
-// IDirect3D8 slots used by the capture diagnostic.
 constexpr int kCheckDeviceFormat = 10;
+constexpr HRESULT kNotAvailable = static_cast<HRESULT>(0x8876086aL);  // D3DERR_NOTAVAILABLE
 // IDirect3DDevice8 slots used by the capture diagnostic.
 constexpr int kGetDeviceCaps = 7;
 constexpr int kCreateTexture = 20;
@@ -41,6 +41,7 @@ constexpr int kSetTextureStageState = 63;
 constexpr int kValidateDevice = 64;
 constexpr int kGetVertexShader = 77;
 constexpr int kGetStreamSource = 84;
+constexpr int kGetIndices = 86;
 constexpr int kGetPixelShader = 89;
 constexpr int kGetPixelShaderFunction = 93;
 // IDirect3DResource8 / IDirect3DBaseTexture8 / IDirect3DTexture8 / IDirect3DSurface8 slots.
@@ -52,6 +53,8 @@ constexpr int kTextureGetLevelDesc = 14;
 constexpr int kTextureLockRect = 16;
 constexpr int kTextureUnlockRect = 17;
 constexpr int kSurfaceGetDesc = 8;
+constexpr int kVertexBufferLock = 11;
+constexpr int kVertexBufferUnlock = 12;
 constexpr DWORD kResourceTexture = 3;
 constexpr DWORD kResourceCubeTexture = 5;
 constexpr size_t kCapsSize = 212;  // D3DCAPS8
@@ -129,6 +132,9 @@ using SetTextureStageState = HRESULT (WINAPI*)(void*, DWORD, DWORD, DWORD);
 using GetShader = HRESULT (WINAPI*)(void*, DWORD*);
 using GetShaderFunction = HRESULT (WINAPI*)(void*, DWORD, void*, DWORD*);
 using GetStreamSource = HRESULT (WINAPI*)(void*, UINT, void**, UINT*);
+using GetIndices = HRESULT (WINAPI*)(void*, void**, UINT*);
+using LockBuffer = HRESULT (WINAPI*)(void*, UINT, UINT, BYTE**, DWORD);
+using UnlockBuffer = HRESULT (WINAPI*)(void*);
 using SetPrivateData = HRESULT (WINAPI*)(void*, REFGUID, const void*, DWORD, DWORD);
 using GetPrivateData = HRESULT (WINAPI*)(void*, REFGUID, void*, DWORD*);
 using GetType = DWORD (WINAPI*)(void*);

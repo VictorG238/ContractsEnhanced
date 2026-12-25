@@ -207,6 +207,12 @@ std::string FvfName(uint32_t fvf) {
     return result.empty() ? "NONE" : result;
 }
 
+int DiffuseOffset(uint32_t fvf) {
+    if (!(fvf & 0x040)) return -1;
+    static const int kPositionSize[] = {0, 12, 16, 16, 20, 24, 28, 32};  // none, XYZ, XYZRHW, XYZB1..XYZB5
+    return kPositionSize[(fvf >> 1) & 7] + (fvf & 0x010 ? 12 : 0) + (fvf & 0x020 ? 4 : 0);
+}
+
 void AppendChanges(std::string& line, const StateInfo* states, size_t count, const uint32_t* previous,
                    const uint32_t* current, const bool* known, bool all) {
     for (size_t i = 0; i < count; ++i) {

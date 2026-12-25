@@ -336,6 +336,22 @@ int RunGlow(void* device, d3d8::PresentParameters& parameters) {
     return failures ? 1 : 0;
 }
 
+// Textures mode: the texture formats the game is told it can use.
+int RunTextures(void* d3d, DWORD adapterFormat) {
+    int failures = 0;
+    const auto check = [&](DWORD format, DWORD resourceType, bool expected, const char* what) {
+        if (SUCCEEDED(d3d8::MethodAt<d3d8::CheckDeviceFormat>(d3d, d3d8::kCheckDeviceFormat)(
+                d3d, 0, 1, adapterFormat, 0, resourceType, format)) == expected) return;
+        std::printf("FAILED: %s\n", what);
+        ++failures;
+    };
+    check(26, 3, false, "A4R4G4B4 textures are not offered");
+    check(25, 3, false, "A1R5G5B5 textures are not offered");
+    check(21, 3, true, "A8R8G8B8 textures are");
+    check(0x33545844, 3, true, "DXT3 textures are");
+    return failures ? 1 : 0;
+}
+
 }  // namespace
 
 int wmain(int argc, wchar_t** argv) {
@@ -347,6 +363,7 @@ int wmain(int argc, wchar_t** argv) {
     const bool oneSided = run == L"onesided";
     const bool glow = run == L"glow";
     const bool scroll = run == L"scroll";
+    const bool textures = run == L"textures";
     const std::filesystem::path directory = std::filesystem::absolute(argv[2]);
     std::filesystem::remove_all(directory / L"contracts-enhanced-capture");
     std::filesystem::create_directories(directory);
@@ -360,6 +377,7 @@ int wmain(int argc, wchar_t** argv) {
          : oneSided ? "[log]\nLevel=1\n[twosided]\nEnabled=0\n"
          : glow ? "[log]\nLevel=1\n[glow]\nEnabled=1\n"
          : scroll ? "[log]\nLevel=1\n[scroll]\nEnabled=1\n"
+         : textures ? "[log]\nLevel=1\n[textures]\nEnabled=1\n"
          : active ?"[log]\nLevel=2\n[framelimit]\nEnabled=1\nMaxFps=30\n[timer]\nEnabled=1\n"
                   "[menuscale]\nEnabled=1\nScale=2.25\n[aspect]\nEnabled=1\n"
                 : "[log]\nLevel=0\n[framelimit]\nEnabled=1x\n[timer]\nEnabled=1x\n");
@@ -377,6 +395,12 @@ int wmain(int argc, wchar_t** argv) {
     d3d8::DisplayMode mode{};
     if (FAILED(d3d8::MethodAt<d3d8::GetAdapterDisplayMode>(d3d, d3d8::kGetAdapterDisplayMode)(d3d, 0, &mode)))
         return 1;
+    if (textures) {
+        const int status = RunTextures(d3d, mode.Format);
+        d3d8::MethodAt<d3d8::Release>(d3d, d3d8::kRelease)(d3d);
+        DestroyWindow(window);
+        return status;
+    }
     d3d8::PresentParameters parameters{};
     parameters.BackBufferWidth = 320;
     parameters.BackBufferHeight = 180;

@@ -33,6 +33,8 @@ std::string FormatName(uint32_t format);
 const char* PrimitiveName(uint32_t type);
 // "XYZ|NORMAL|DIFFUSE|TEX2" for a fixed-function vertex format handle.
 std::string FvfName(uint32_t fvf);
+// Byte offset of the diffuse colour in a fixed-function vertex, or -1 without one.
+int DiffuseOffset(uint32_t fvf);
 
 // Appends " NAME=value" for every state whose value differs between `previous` and `current` (both indexed like
 // `states`). `known` marks entries of `current` that were read successfully; unknown ones are skipped.
