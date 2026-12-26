@@ -1,5 +1,7 @@
 # Contracts Enhanced — Hitman: Contracts widescreen fix, FOV fix and high-FPS fix (PC)
 
+<a href="https://www.moddb.com/mods/contracts-enhanced" title="View Contracts Enhanced on ModDB" target="_blank"><img src="https://button.moddb.com/rating/medium/mods/75597.png" alt="Contracts Enhanced" /></a>
+
 By **Aquiles / Victor Baeza** ([@VictorG238](https://github.com/VictorG238)). Sister project of
 [Hitman 2 Enhanced](https://github.com/VictorG238/Hitman2Enhanced).
 
